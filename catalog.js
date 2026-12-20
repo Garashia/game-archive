@@ -1,5 +1,20 @@
 window.GAMES = [
   {
+    "id": "grab-and-throw",
+    "title": "GRAB & THROW!",
+    "sub": "グラップアンドスロー",
+    "group": "action",
+    "genre": "3D 投げアクション",
+    "lead": "信号待ちのマグロ寿司を、車ごと投げろ。",
+    "description": "夕暮れのサンクラッシュ湾を、サメGTやターボ風呂など15種類の車が走る。黄色い印が出たら、つかんで星の的へ。重力ブラスターで車を集めて連鎖衝突を狙おう。時間無制限のフリーと120秒のスコアアタックを収録。PCではEキー、スマホでは右下のボタンでつかんで投げる。",
+    "groupLabel": "アクション",
+    "browser": true,
+    "repo": "https://github.com/Garashia/grab-and-throw",
+    "url": "https://garashia.github.io/grab-and-throw/",
+    "image": true,
+    "extra": true
+  },
+  {
     "id": "oni-no-toki",
     "title": "鬼ノ刻",
     "sub": "ONI NO TOKI",
