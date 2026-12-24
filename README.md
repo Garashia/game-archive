@@ -10,4 +10,4 @@
 
 ChatGPT (OpenAI) generated and implemented this site and the featured projects based on prompts from one individual.
 
-掲載画像は実際の公開作品を撮影したものです。Windows向け Prompt Room DX12 の画面は当該リポジトリに収録されたスクリーンショットを使用しています。作品や第三者素材のライセンスについては各リポジトリを参照してください。
+掲載画像は実際の公開作品を撮影したものです。Windows向けの Prompt Room DX12 と、WHITEOUT 2091 の[南口広場](https://github.com/Garashia/whiteout-2091/blob/main/docs/screenshots/terminal.jpg)・[市電](https://github.com/Garashia/whiteout-2091/blob/main/docs/screenshots/tram.jpg)には、各リポジトリに収録されたスクリーンショットを使用しています。作品や第三者素材のライセンスについては各リポジトリを参照してください。
