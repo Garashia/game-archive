@@ -1,5 +1,20 @@
 window.GAMES = [
   {
+    "id": "seal-fist",
+    "title": "封街拳",
+    "sub": "SEAL FIST",
+    "group": "action",
+    "genre": "陣取りカンフーアクション",
+    "lead": "もう一歩で得点3倍。龍が来る前に戻れるか？",
+    "description": "凛を操り、バイクや屋台をかわしながら龍のいない区画を囲もう。線を9マス以上伸ばして自陣に戻れば、陣取りと道中の戦闘で得た点数が3倍に。拳と蹴りをつないで門番を倒し、全8街区の制圧を目指す。",
+    "groupLabel": "アクション",
+    "browser": true,
+    "repo": "https://github.com/Garashia/seal-fist",
+    "url": "https://garashia.github.io/seal-fist/",
+    "image": true,
+    "extra": true
+  },
+  {
     "id": "lunaburst",
     "title": "LUNA BURST",
     "sub": "ルナバースト",
