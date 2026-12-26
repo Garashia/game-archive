@@ -49,5 +49,5 @@ export function makeCable(scene){
   tube.material.color.setHex(sweet?0xffffff:gold?0xffc451:0x59fff3);
   head.position.copy(tip);head.rotation.x=age*10;
  }
- reset();return {draw,launch,detach,reset}
+ reset();return {draw,launch,detach,reset,tube}
 }

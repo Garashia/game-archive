@@ -52,9 +52,9 @@
   <div class="actions"><button id="ok" class="primary"></button><button id="secondary"></button><button id="back">タイトルへ</button></div>
  </div>
 </section>
-<section id="error" hidden>起動できませんでした。WebGL 2 対応のブラウザで開き直してください。<button onclick="location.reload()">再読み込み</button></section>
+<section id="error" hidden>読み込みに失敗しました。通信を確認して、もう一度お試しください。<button onclick="location.reload()">再読み込み</button></section>
 </main>
 <script type="module">
-import('./game.js?v=3').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
+import('./game.js?v=4').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
 </script>
 </body></html>

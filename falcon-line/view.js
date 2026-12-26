@@ -4,16 +4,16 @@ import {createRunner,createHawk} from './actors.js?v=3';
 import {anchors,walls,seals,feathers,FINISH,CHECKS,clamp} from './motion.js?v=3';
 
 import {lane,slope,worldX,bend} from './bend.js';
-import {makeCable} from './cable.js?v=3';
-import {createEffects} from './effects.js?v=3';
+import {makeCable} from './cable.js?v=4';
+import {createEffects} from './effects.js?v=4';
 import {createEnding} from './ending.js?v=3';
 
-export function createView(el,flight){
+export function createView(el,flight,surface,context,fallback){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.15,620);
- const renderer=new T.WebGLRenderer({antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
+ const renderer=fallback||new T.WebGLRenderer({canvas:surface,context,antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NoToneMapping;
  const canvas=renderer.domElement;el.append(canvas);
- const updateCity=createCity(scene),hawk=createHawk(),runner=createRunner();
+ const updateCity=fallback?null:createCity(scene),hawk=createHawk(),runner=createRunner();
  scene.add(hawk.root,runner.root);
  const v=new T.Vector3(),cube=new T.BoxGeometry(),ring=new T.TorusGeometry(1,.065,7,36);
  const flat=(color,props={})=>new T.MeshBasicMaterial({color,...props});
@@ -250,7 +250,9 @@ export function createView(el,flight){
     const {g,feather}=pickups[i];if(f.got.has(i)||f.s>feathers[i].s+2)g.visible=false;else if(g.visible){feather.rotation.y=t*3;g.position.y=feathers[i].y+.35*Math.sin(t*2+i)}
    }
   }
-  fx.update(dt);updateCity(camera,t);renderer.render(scene,camera)
+  fx.update(dt);
+  if(fallback)renderer.render(scene,camera,t,{runner,hawk,objects,cable,wind,fx});
+  else {updateCity(camera,t);renderer.render(scene,camera)}
  }
  function project(a){
   if(!a)return null;

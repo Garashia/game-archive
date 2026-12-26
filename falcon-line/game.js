@@ -1,10 +1,13 @@
 import {Flight,STEP,FINISH,CHECKS,clamp,sectors,walls,WINDOW} from './motion.js?v=3';
 import {duration} from './ending.js?v=3';
-import {createView} from './view.js?v=3';
+import {createView} from './view.js?v=4';
 
 const $=id=>document.getElementById(id);
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
-const f=new Flight(event),view=createView($('world'),f);
+const surface=document.createElement('canvas');
+const context=surface.getContext('webgl2',{antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
+const fallback=context?null:(await import('./paper.js?v=4')).makePaper(surface);
+const f=new Flight(event),view=createView($('world'),f,surface,context,fallback);
 const held=new Map();
 // Opt-in, local-only diagnostics. Never send device information to a server.
 const diagnostic=location.hash==='#check'||new URLSearchParams(location.search).has('check');
@@ -26,7 +29,7 @@ function measure(now){
  if(now-lastMeasurement>=1000){fps=Math.round(frames*1000/(now-lastMeasurement));lastMeasurement=now;frames=0}
  if(f.hook?.kind==='hawk')linked=true;
  let checks=['left','right','hawk','wire'].map((id,i)=>['左','右','鷹','線'][i]+(tested.has(id)?'✓':'–')).join(' ');
- diag.textContent='WebGL 2  ·  '+innerWidth+'×'+innerHeight+'  ·  '+(fps||'…')+' FPS'+
+ diag.textContent=(fallback?'Canvas 2D':'WebGL 2')+'  ·  '+innerWidth+'×'+innerHeight+'  ·  '+(fps||'…')+' FPS'+
  '\n'+checks+'　同時 '+peak+' 点'+(linked?'　鷹接続✓':'')
 }
 let screen='title',panel='',source=null,clock=0,expiry=0,ac=null,sound=false,acc=0,previous=performance.now();

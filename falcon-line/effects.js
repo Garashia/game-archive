@@ -180,5 +180,5 @@ export function createEffects(scene){
    attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;
   }
  }
- return {burst,update,reset}
+ return {burst,update,reset,batch}
 }
