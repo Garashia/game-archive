@@ -1,13 +1,24 @@
-import {Flight,STEP,FINISH,CHECKS,clamp,sectors,walls,WINDOW} from './motion.js?v=3';
-import {duration} from './ending.js?v=3';
-import {createView} from './view.js?v=4';
+import {Flight,STEP,FINISH,CHECKS,clamp,sectors,WINDOW,CATCH,useStage,routes,route,stage,anchors,bullX} from './motion.js?v=5';
+import {duration} from './ending.js?v=5';
+import {createView} from './view.js?v=5';
 
+import {makeStick} from './stick.js?v=5';
 const $=id=>document.getElementById(id);
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const surface=document.createElement('canvas');
 const context=surface.getContext('webgl2',{antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
-const fallback=context?null:(await import('./paper.js?v=4')).makePaper(surface);
-const f=new Flight(event),view=createView($('world'),f,surface,context,fallback);
+const paper=context?null:(await import('./paper.js?v=5')).makePaper;
+const query=new URLSearchParams(location.search);
+useStage(clamp(parseInt(query.get('stage'),10)||1,1,routes.length)-1);
+const f=new Flight(event);
+function buildView(previous){
+ return createView($('world'),f,surface,context,paper?.(surface,stage),previous)
+}
+let view=buildView(),axis=0;
+const stick=makeStick($('stick'),value=>{
+ axis=value;
+ if(diagnostic&&axis!==0)tested.add(axis<0?'left':'right')
+});
 const held=new Map();
 // Opt-in, local-only diagnostics. Never send device information to a server.
 const diagnostic=location.hash==='#check'||new URLSearchParams(location.search).has('check');
@@ -19,7 +30,7 @@ if(diagnostic){
   if(e.pointerType!=='touch'||screen!=='run'||panel)return;
   contacts.add(e.pointerId);peak=Math.max(peak,contacts.size);
   const id=e.target.closest('button')?.id;
-  if(['left','right','hawk','wire'].includes(id))tested.add(id);
+  if(['hawk','wire'].includes(id))tested.add(id);
  },true);
  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>contacts.delete(e.pointerId),true);
 }
@@ -27,16 +38,20 @@ function measure(now){
  if(!diag)return;
  frames++;
  if(now-lastMeasurement>=1000){fps=Math.round(frames*1000/(now-lastMeasurement));lastMeasurement=now;frames=0}
- if(f.hook?.kind==='hawk')linked=true;
+ if(f.grabbing)linked=true;
  let checks=['left','right','hawk','wire'].map((id,i)=>['左','右','鷹','線'][i]+(tested.has(id)?'✓':'–')).join(' ');
- diag.textContent=(fallback?'Canvas 2D':'WebGL 2')+'  ·  '+innerWidth+'×'+innerHeight+'  ·  '+(fps||'…')+' FPS'+
- '\n'+checks+'　同時 '+peak+' 点'+(linked?'　鷹接続✓':'')
+ diag.textContent=(paper?'Canvas 2D':'WebGL 2')+'  ·  '+innerWidth+'×'+innerHeight+'  ·  '+(fps||'…')+' FPS'+
+ '\n'+checks+'　同時 '+peak+' 点'+(linked?'　鷹接続✓':'')+'　投 '+f.throws
 }
 let screen='title',panel='',source=null,clock=0,expiry=0,ac=null,sound=false,acc=0,previous=performance.now();
 let ending='',endTime=0,skip=false;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let best=0,fastest=0;
-try{best=Number(localStorage.getItem('falcon.swing.high')||0);fastest=Number(localStorage.getItem('falcon.swing.fast')||0)}catch{}
+const recordKey=kind=>'falcon.pitch.'+stage+'.'+kind;
+function readRecords(){
+ best=fastest=0;
+ try{best=Number(localStorage.getItem(recordKey('high'))||0);fastest=Number(localStorage.getItem(recordKey('fast'))||0)}catch{}
+}
 const fmt=value=>value.toLocaleString('ja-JP'),sec=()=>f.elapsed.toFixed(2)+' s';
 function tone(freq=440,end=870,duration=.19,kind='sine',delay=0){
  if(!sound||!ac)return;
@@ -79,7 +94,7 @@ function event(type,data){
  view.react(type,data);
  switch(type){
   case 'launch':rush(1550,320,.55);break;
-  case 'called':tone(1200,2200,.35);tone(1600,1050,.21,'sine',.19);tell('鷹、発進！',.6);pulse('hawk');break;
+  case 'called':tone(1200,2200,.35);tone(1600,1050,.21,'sine',.19);tell('鷹、急接近！',.6);pulse('hawk');break;
   case 'wire':case 'hawk':tone(145,600,.14,'triangle');rush(3300,840,.18);pulse('wire',1.08);break;
   case 'sweet':tone(780,1070,.085);pulse('timing',1.1);break;
   case 'perfect':tone(480,920);tone(910,1340,.23,'sine',.11);rush(1300,240,.55);tell('PERFECT  ×'+Math.min(6,f.combo));flash('#16edda',.26);break;
@@ -91,10 +106,15 @@ function event(type,data){
   case 'near':tell('すれすれ！  +400',.6);tone(430,1240,.29);rush(550,1880,.4);break;
   case 'evade':pulse('score');tone(410,760,.16);rush(1560,690,.26);if(clock>expiry)tell('回避  +100',.54);break;
   case 'empty':tell('羽根で鷹を回復',.7);tone(330,150,.14);pulse('hawk');break;
-  case 'busy':tell(f.hook===f.hawk?'鷹に接続中':'ワイヤーで鷹につなごう',.66);pulse('hawk');tone(1150,900,.17);break;
-  case 'unlock':tell('鷹門 解放  +500',1.05);tone(420,1200,.42);rush(420,2300,.57);break;
+  case 'busy':tell(f.projectile?'ただいま投球中':f.grabbing?'金で離そう':'ワイヤーで鷹につなごう',.66);pulse('hawk');tone(1150,900,.17);break;
+  case 'grab':tell('つかまった！',.56);tone(270,120,.19,'triangle');rush(3500,160,.37,.29);flash('#ffdc72',.3);break;
+  case 'pitch':tell(data?'人間砲弾！  +600':'山なり投球  +200',.75);flash('#ffb530',.55);rush(240,3600,.6,.42);tone(142,1030,.31,'triangle');tone(840,480,.31,'sine',.15);break;
+  case 'slip':tell('早い！ つかむまで長押し',.72);tone(480,130,.32);flash('#ff984c');break;
+  case 'coast':pulse('wire');break;
+  case 'break':tell('壁を粉砕！  +550',.76);flash('#ff7540');tone(330,48,.39,'triangle');rush(4700,160,.45,.39);break;
+  case 'bull':case 'unlock':tell(type==='bull'?'ど真ん中！  +2,000':route.gates.some(g=>g[1]===data)?'二枚抜き！  +750':'鷹門 粉砕！  +750',.93);flash('#ffd561',.39);tone(420,1200,.42);rush(420,2300,.57,.38);pulse('score');break;
   case 'recalled':tell('鷹が帰還',.58);tone(1300,680,.25);pulse('hawk');break;
-  case 'gap':tone(680,1130,.17);pulse('hawk',1.2);break;
+  case 'gap':flash('#ffbd28',.34);tone(680,1130,.17);pulse('hawk',1.2);break;
   case 'edge':flash('#ed934b',.46);rush(1700,320,.23);break;
   case 'low':flash('#5798fa',.47);tell('高度低下！',.72);tone(390,180,.22);tone(390,180,.22,'sine',.25);break;
   case 'warn':tone(310,420,.1,'triangle');pulse('warn');break;
@@ -127,6 +147,21 @@ function setScreen(value){
  $('game').dataset.screen=value;view.reset();$('home').hidden=value!=='title';$('hud').hidden=value==='title';$('panel').hidden=true;panel='';
  $('audio').hidden=false;clear();expiry=0;acc=0
 }
+const tabs=Array.from(document.querySelectorAll('#routes button'));
+function selectStage(id,play=false){
+ if(stage!==id){
+  view.dispose();useStage(id);f.restart();view=buildView(view.renderer);
+ }
+ readRecords();$('game').dataset.stage=stage;
+ for(const el of tabs)el.setAttribute('aria-pressed',String(Number(el.dataset.route)===stage));
+ $('mission').textContent=FINISH.toLocaleString('en-US')+' m　'+route.intro;
+ $('length').textContent=' / '+FINISH+' m';
+ $('line').querySelectorAll('i').forEach((el,i)=>el.style.left=100*CHECKS[i+1]/FINISH+'%');
+ const url=new URL(location.href);url.searchParams.set('stage',stage+1);
+ try{history.replaceState(null,'',url)}catch{}
+ if(play)start();else {home();view.draw(0,screen)}
+}
+for(const el of tabs)el.onclick=()=>{if(screen==='title'&&!panel){selectStage(Number(el.dataset.route));tone(350,680)}};
 function home(){
  f.restart();setScreen('title');$('record').textContent=best?'BEST   '+fmt(best)+' pt   /   最速 '+fastest.toFixed(2)+' s':''
 }
@@ -142,16 +177,16 @@ function show(type,tag,title,body,label,action,extra='',second=null){
 }
 function rules(){
  show('help','HOW TO FLY','空を渡るコツ',
- '<p><strong>つなぐ</strong>　「ワイヤー」を長押し。体が沈んでから振り上がる。目盛りが水色のときに離すと加速。次の支点へ掛け直そう。</p>'+
- '<p><strong>よける</strong>　赤い壁が見えたら左右のボタンで白い印の方向へ。金の羽根を取ると鷹を呼べる回数が回復。</p>'+
- '<p><strong>鷹を飛ばす</strong>　金色の門が近づいたら「鷹」をタップ。続けて「ワイヤー」を長押しし、鷹につなぐと門が開く。落下しそうな時にも使える。</p>'+
- '<p>支点や鷹を直接長押ししても接続できます。'+(touch?'':'<br>PC は A・D で移動、Q で鷹、Space で接続。')+'</p>',
+ '<p><strong>飛ぶ</strong>　ワイヤーを長押し。水色で離して次の支点へ。左のスティックを横に滑らせて赤い壁を避けよう。</p>'+
+ '<p><strong>弾になる</strong>　金の門が見えたら「鷹」をタップ。ワイヤーを長押しし直すと鷹が巨大化。背中をつかまれたら、金の目盛りで離そう！</p>'+
+ '<p><strong>狙う</strong>　投げられる瞬間に左右に倒して方向を調整。白い的の列は高得点。飛行中は壁も砕ける。二重門は一投で二枚抜き。</p>'+
+ '<p>羽根を集めると鷹が回復。鷹や支点の直接長押しも可能。'+(touch?'':'<br>PC は A・D で移動、Q で鷹、Space で接続。')+'</p>',
  screen==='title'?'出撃する':'戻る',screen==='title'?start:resume,'閉じる',screen==='title'?home:resume)
 }
 function resume(){$('panel').hidden=true;panel='';previous=performance.now();acc=0}
 function pause(){
  if(screen!=='run'||panel||ending)return;
- const tip=f.hook?(touch?'再開後は「ワイヤー」を押し直し、水色で離そう。':'再開後は Space を押し直し、水色で離そう。'):'水色で離すと加速。赤い壁は左右に避け、金の門は鷹と一緒に開こう。';
+ const tip=f.grabbing?'ワイヤーを押し直して、金の目盛りで離そう。':f.hook?(touch?'再開後は「ワイヤー」を押し直し、水色で離そう。':'再開後は Space を押し直し、水色で離そう。'):'水色で離すと加速。赤い壁は左右に避け、金の門は鷹に投げてもらって突破。';
  show('pause','PAUSE','一時停止','<p>'+sectors[f.section]+'　'+Math.floor(f.s)+' m　'+sec()+'</p><p>'+tip+'</p>','再開',resume,'最初から',start)
 }
 function crash(type){
@@ -159,7 +194,7 @@ function crash(type){
  const copy={
   wall:['赤い壁に衝突',side+'に抜けよう。慣性があるので、壁の手前から曲がるのがコツ。'],
   fall:['高度を失った','次の支点が遠いときは、早めに鷹を飛ばしてワイヤーを掛けよう。'],
-  locked:['鷹門に阻まれた','金色の門の手前で鷹を飛ばし、ワイヤーをつないで開門しよう。']
+  locked:['鷹門に阻まれた',stage===2?'二重門は一投で二枚抜き。鷹を呼び、ワイヤーを長押しして金の範囲で離そう。':'鷹を呼び、ワイヤーを押し直して長押し。金の目盛りで離し、投げてもらおう。']
  }[type];
  show('crash','GAME OVER   /   '+Math.floor(f.s)+' m',copy[0],
   '<p>'+copy[1]+'</p><p class="retryNote">'+sectors[f.section]+' ・ '+CHECKS[f.section]+' m から再開　＋3秒</p>',
@@ -167,23 +202,27 @@ function crash(type){
 }
 function finish(){
  const isBest=f.score>best;best=Math.max(best,f.score);fastest=fastest?Math.min(fastest,f.elapsed):f.elapsed;
- try{localStorage.setItem('falcon.swing.high',best);localStorage.setItem('falcon.swing.fast',fastest)}catch{}
+ try{localStorage.setItem(recordKey('high'),best);localStorage.setItem(recordKey('fast'),fastest)}catch{}
  tone(690,1080,.24);
- show('finish','FINISH   /   1,000 m','摩天楼を突破！','<div class="big">'+fmt(f.score)+' pt'+(isBest?'　BEST':'')+'</div><dl><dt>タイム</dt><dd>'+sec()+'</dd><dt>成功した離脱</dt><dd>'+f.perfect+' 回</dd><dt>最高連続数</dt><dd>'+f.maxCombo+' 回</dd><dt>金の羽根</dt><dd>'+f.collected+' 枚</dd><dt>再挑戦</dt><dd>'+f.falls+' 回</dd></dl>','もう一度',start)
+ const next=stage+1<routes.length;
+ show('finish','STAGE 0'+(stage+1)+'   /   '+fmt(FINISH)+' m',next?route.name+' 突破！':'雲海を突破！',
+  '<div class="big">'+fmt(f.score)+' pt'+(isBest?'　BEST':'')+'</div><dl><dt>タイム</dt><dd>'+sec()+'</dd><dt>鷹の投球</dt><dd>'+f.throws+' 回</dd><dt>門の突破 ／ 的中</dt><dd>'+f.smashed+' 枚 ／ '+f.hits+' 回</dd><dt>最高連続数</dt><dd>'+f.maxCombo+' 回</dd><dt>再挑戦</dt><dd>'+f.falls+' 回</dd></dl>',
+  next?'次のステージ':'もう一度',next?()=>selectStage(stage+1,true):start,next?'もう一度':'',next?start:null)
 }
 function clear(){
  contacts.clear();
- held.clear();source=null;for(const id of ['left','right','wire'])$(id).classList.remove('held')
+ held.clear();source=null;axis=0;stick.reset();$('wire').classList.remove('held')
 }
-function steer(){return Number([...held.values()].includes(1))-Number([...held.values()].includes(-1))}
+function keyboard(){return Number([...held.values()].includes(1))-Number([...held.values()].includes(-1))}
+function steer(){return clamp(keyboard()+axis,-1,1)}
 function connect(id,target){
  if(source!==null||panel||ending||screen!=='run')return;
  f.connect(target);
  if(f.hook){source=id;$('wire').classList.add('held')}
 }
 function release(id){
- held.delete(id);if(source===id){source=null;f.release();$('wire').classList.remove('held')}
- $('left').classList.toggle('held',[...held.values()].includes(-1));$('right').classList.toggle('held',[...held.values()].includes(1))
+ held.delete(id);if(source===id){source=null;f.steer=steer();f.release();$('wire').classList.remove('held')}
+ stick.setKeys(keyboard())
 }
 function launch(){
  if(panel||ending||screen!=='run')return;
@@ -197,7 +236,6 @@ function press(el,fn){
  for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,e=>release(e.pointerId));
  el.oncontextmenu=e=>e.preventDefault()
 }
-for(const [key,sign] of [['left',-1],['right',1]])press($(key),id=>{held.set(id,sign);$(key).classList.add('held')});
 press($('wire'),id=>connect(id));press($('hawk'),launch);
 press(view.canvas,(id,e)=>{
  const a=view.pick(e.clientX,e.clientY);
@@ -211,12 +249,12 @@ window.addEventListener('keydown',e=>{
  if(ending){e.preventDefault();if(c==='Enter'&&endTime>.24)skip=true;return}
  if(c==='Escape'){if(!panel)pause();else if(panel==='pause')resume();else if(panel==='help')$('secondary').click();return}
  if(panel){if(c==='Enter'&&document.activeElement.tagName!=='BUTTON')$('ok').click();return}
- if(screen==='title'){if(c==='Enter'&&document.activeElement.tagName!=='BUTTON')start();return}
+ if(screen==='title'){if(['Digit1','Digit2','Digit3'].includes(c))selectStage(Number(c.at(-1))-1);if(c==='Enter'&&document.activeElement.tagName!=='BUTTON')start();return}
  if(['Space','KeyE','KeyQ','KeyA','KeyD','ArrowLeft','ArrowRight'].includes(c))e.preventDefault();
  if(c==='Space'||c==='KeyE')connect(c);
  if(c==='KeyQ')launch();
- if(c==='KeyA'||c==='ArrowLeft'){held.set(c,-1);$('left').classList.add('held')}
- if(c==='KeyD'||c==='ArrowRight'){held.set(c,1);$('right').classList.add('held')}
+ if(c==='KeyA'||c==='ArrowLeft'){held.set(c,-1);stick.setKeys(keyboard())}
+ if(c==='KeyD'||c==='ArrowRight'){held.set(c,1);stick.setKeys(keyboard())}
 });
 window.addEventListener('keyup',e=>release(e.code));window.addEventListener('blur',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
@@ -227,7 +265,7 @@ function hud(){
  $('speed').textContent=ready?'0':Math.round(3.6*Math.hypot(f.worldSpeedX,f.vy,f.v));
  $('alt').textContent='高度 '+Math.round(f.y)+' m';$('alt').classList.toggle('low',f.descending);
  $('sector').textContent=sectors[f.section];$('distance').textContent=Math.floor(f.s);$('score').textContent=fmt(f.score);
- $('progress').style.width=f.s/10+'%';$('timer').textContent=sec();
+ $('progress').style.width=100*f.s/FINISH+'%';$('timer').textContent=sec();
  target.hidden=!mark||!!h;
  if(!target.hidden){
   const x=clamp(mark.x,35,innerWidth-35),y=clamp(mark.y,42,innerHeight-58);
@@ -235,33 +273,47 @@ function hud(){
   label.textContent=(pos.kind==='hawk'?'鷹 ':'')+Math.round(pos.s-f.s)+'m'
  }
  for(let i=0;i<2;i++)$('energy').children[i].classList.toggle('full',f.charge>=i+1);
- $('hawk').classList.toggle('ready',!!f.barrier||(!h&&!pos));
- $('hawk').querySelector('b').textContent=f.hawk?'飛行中':'鷹';
- const b=walls.find(w=>w.s>f.s&&w.s-f.s<74),seal=f.barrier;
+ $('hawk').classList.toggle('ready',!!f.incoming||(!h&&!pos&&!f.projectile));
+ $('hawk').querySelector('b').textContent=f.grabbing?'投球中':f.hawk?'接続待ち':'鷹';
+ const b=f.obstacle,seal=f.barrier;
  $('warn').hidden=!b&&!seal;
- if(b){const safe=f.x*b.safe>=1.4;$('warn').style.background=safe?'#075868eb':'#b72539f2';$('warn').textContent=(safe?'回避位置':b.safe===1?'右へ移動':'左へ移動')+'　'+Math.ceil(b.s-f.s)+' m'}
- else if(seal){$('warn').style.background='#854400ea';$('warn').textContent='鷹門　'+Math.ceil(seal-f.s)+' m'}
+ if(b){
+  const safe=b.safe*f.x>=(stage===1?7:3.7);
+  $('warn').style.background=safe||f.thrownTo>=b.s?'#075868eb':'#b72539f2';
+  $('warn').textContent=(f.projectile&&f.thrownTo>=b.s?'粉砕可能':safe?'回避位置':b.safe===1?'右へ移動':'左へ移動')+'　'+Math.ceil(b.s-f.s)+' m'
+ }else if(seal){
+  $('warn').style.background='#854400ed';
+  const diff=bullX(seal,f.elapsed)-f.x;
+  $('warn').textContent=(f.grabbing||f.crossing?(Math.abs(diff)<3.75?'◎ 的の列':diff<0?'◀ 的は左':'的は右 ▶'):f.double?'二重門':'鷹門')+'　'+Math.ceil(seal-f.s)+' m'
+ }
  if(clock>expiry)$('feedback').textContent='';
  timer.hidden=!h;
  $('wire').classList.toggle('good',f.sweet);
- $('wire').querySelector('b').textContent=h?(f.sweet?'離す！':'キープ'):'ワイヤー';
+ for(const el of [timer,$('wire')])el.classList.toggle('gold',f.grabbing);
+ $('wire').querySelector('b').textContent=f.grabbing?(f.sweet?'投げろ！':'ためる'):h?(f.sweet?'離す！':'キープ'):f.hawk?'鷹につなぐ':'ワイヤー';
  if(h){
   const size=h.s-f.attachedAt-WINDOW.limit;
-  track.style.left=clamp((size+WINDOW.limit-WINDOW.start)/size*100,0,100)+'%';
-  track.style.width=(clamp((size+WINDOW.limit-WINDOW.end)/size*100,0,100)-parseFloat(track.style.left))+'%';
-  pin.style.left=clamp((f.s-f.attachedAt)/size*100,0,100)+'%';
-  timer.classList.toggle('good',f.sweet);timer.querySelector('small').textContent=f.sweet?'今、離す！':'水色の範囲で離す'
+  const from=f.grabbing?CATCH.start/CATCH.max:(size+WINDOW.limit-WINDOW.start)/size;
+  const to=f.grabbing?CATCH.end/CATCH.max:(size+WINDOW.limit-WINDOW.end)/size;
+  track.style.left=clamp(from*100,0,100)+'%';track.style.width=clamp((to-from)*100,0,100)+'%';
+  pin.style.left=clamp((f.grabbing?f.carry/CATCH.max:(f.s-f.attachedAt)/size)*100,0,100)+'%';
+  timer.classList.toggle('good',f.sweet);
+  timer.querySelector('small').textContent=f.grabbing?(f.sweet?'今、離して投球！':f.carry>CATCH.end?'遅い！ すぐ離す':'金の範囲で離す'):(f.sweet?'今、離す！':'水色の範囲で離す')
  }
- const useWire=touch?'ワイヤー':'Space',useBird=touch?'鷹':'Q';
+ const useWire=touch?'ワイヤー':'Space',callBird=touch?'金のボタンで鷹を呼ぶ':'Q で鷹を呼ぶ';
  let cue='';
- if(seal&&f.s>seal-67&&!f.hawk){cue=useBird+' で鷹を飛ばす';timer.hidden=true}
+ if(f.incoming&&!f.hawk){cue=callBird;timer.hidden=true}
  else if(!h){
-  if(ready)cue=useWire+' を長押しして出発';
-  else if(f.hawk)cue=useWire+' 長押しで鷹につなぐ';
-  else if(!pos&&f.s>FINISH-19)cue='ゴールまで滑空！';
-  else if(!pos)cue=f.charge>=1?useBird+' で鷹を飛ばす':'次の支点まで滑空';
+  if(f.hawk)cue=touch?'「鷹につなぐ」を長押し':'Space 長押しで鷹につなぐ';
+  else if(ready)cue=useWire+' を長押しして出発';
+  else if(f.projectile&&seal)cue='飛行中　左右で的を狙え！';
+  else if(!pos&&f.s>FINISH-35)cue='ゴールまで滑空！';
+  else if(!pos&&f.projectile)cue='飛行中　赤い壁も粉砕！';
+  else if(!pos&&anchors.some(a=>a.s>f.s+55&&a.s<f.s+71)&&f.y>43)cue='次の支点まで滑空';
+  else if(!pos)cue=f.charge>=1?callBird:'次の支点まで滑空';
   else cue=useWire+' を長押しして接続'
  }
+ $('cue').classList.toggle('gold',!!seal||!!f.hawk);
  $('cue').textContent=cue
 }
 function frame(now){
@@ -269,9 +321,9 @@ function frame(now){
  if(!panel){
   clock+=dt;
   if(screen==='run'&&f.phase==='playing'){
-   const b=walls.find(w=>w.s>f.s&&w.s-f.s<45&&f.x*w.safe<1.4);
+   const b=f.obstacle;
    // Slow down for the first release, looming hazards and companion commands.
-   const speed=f.barrier?.54:b?.69:f.s<75?.72:1;
+   const speed=f.grabbing?.66:f.incoming?.5:b&&b.s-f.s<48&&f.clearance(b)<2.7&&!f.projectile?.67:f.s<75?.72:1;
    acc+=dt*speed;
    while(acc>=STEP&&f.phase==='playing'){f.step(STEP,steer());acc-=STEP}
    if(source!==null&&!f.hook)release(source)
@@ -290,4 +342,4 @@ function frame(now){
  }
  requestAnimationFrame(frame)
 }
-home();view.draw(0,screen);$('start').textContent='出撃する';$('start').disabled=false;requestAnimationFrame(frame);
+selectStage(stage);$('start').textContent='出撃する';$('start').disabled=false;requestAnimationFrame(frame);

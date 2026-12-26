@@ -1,19 +1,19 @@
 import * as T from './vendor/three.module.js';
-import {createCity} from './city.js?v=3';
-import {createRunner,createHawk} from './actors.js?v=3';
-import {anchors,walls,seals,feathers,FINISH,CHECKS,clamp} from './motion.js?v=3';
+import {createCity} from './city.js?v=5';
+import {createRunner,createHawk} from './actors.js?v=5';
+import {anchors,walls,seals,feathers,FINISH,CHECKS,clamp,stage,wallShift,bullX} from './motion.js?v=5';
 
 import {lane,slope,worldX,bend} from './bend.js';
 import {makeCable} from './cable.js?v=4';
 import {createEffects} from './effects.js?v=4';
-import {createEnding} from './ending.js?v=3';
+import {createEnding} from './ending.js?v=5';
 
-export function createView(el,flight,surface,context,fallback){
+export function createView(el,flight,surface,context,fallback,previous){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.15,620);
- const renderer=fallback||new T.WebGLRenderer({canvas:surface,context,antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
+ const renderer=fallback||previous||new T.WebGLRenderer({canvas:surface,context,antialias:devicePixelRatio<=1.3,powerPreference:'high-performance',alpha:false});
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NoToneMapping;
  const canvas=renderer.domElement;el.append(canvas);
- const updateCity=fallback?null:createCity(scene),hawk=createHawk(),runner=createRunner();
+ const updateCity=fallback?null:createCity(scene,stage),hawk=createHawk(),runner=createRunner();
  scene.add(hawk.root,runner.root);
  const v=new T.Vector3(),cube=new T.BoxGeometry(),ring=new T.TorusGeometry(1,.065,7,36);
  const flat=(color,props={})=>new T.MeshBasicMaterial({color,...props});
@@ -81,7 +81,12 @@ export function createView(el,flight,surface,context,fallback){
     const strip=box(half,white,side*(4.9-j),7-1.9*j,.4,9-j*2,.68,.28);strip.rotation.z=side*.34
    }
    return half
-  });return {s,halves,g}
+  });
+  const bull=new T.Group();g.add(bull);
+  for(const r of [4.1,2.65,1.2])add(bull,ring,r===2.65?gold:white,0,0,.62,r,r,r);
+  add(bull,diamond,gold,0,0,.7,.93,1.22,.95);
+  for(let i=0;i<8;i++)for(const sign of [-1,1])box(bull,white,0,sign*(5.3+2.6*i),.46,.14,1.35,.12);
+  return {s,halves,bull,g}
  });
  const pickups=feathers.map(f=>{
   const g=along(f.s,f.x,f.y);g.rotation.z=-.45;
@@ -116,7 +121,16 @@ export function createView(el,flight,surface,context,fallback){
    if(type==='perfect')punch=5;
   }
   if(type==='feather')pivot.set(worldX(data),data.y,-data.s);
-  if(type==='unlock')pivot.set(lane(data),59,-data+.4);
+  if(type==='unlock'||type==='bull'||type==='break'){
+   kick=.32;punch=6;fx.burst(type==='break'?'wall':'locked',pivot,side);
+   if(type==='bull')fx.burst('finish',pivot,side);
+   return
+  }
+  if(type==='pitch'||type==='slip'){
+   cable.detach();kick=type==='pitch'?.36:.1;punch=11;fx.burst(type==='pitch'?'unlock':'late',pivot,side);return
+  }
+  if(type==='grab'){kick=.22;fx.burst('hawk',pivot,side);return}
+  if(type==='coast')return;
   if(type==='edge'||type==='near'){kick=.25;rolling=side*.13}
   if(type==='return')kick=.18;
   if(type==='warn')pivot.x-=side*.7;
@@ -139,7 +153,7 @@ export function createView(el,flight,surface,context,fallback){
  }
  streaks.setAttribute('position',new T.BufferAttribute(lines,3));
  const wind=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xffefda,transparent:true,opacity:.3,depthWrite:false}));scene.add(wind);
- let clock=0;
+ let clock=0,echo=0;
  function draw(dt,screen,u=0){
   const f=flight;clock+=dt;const t=clock,menu=screen==='title',portrait=camera.aspect<.8;
   if(dt>0&&dt<.25&&!menu&&f.phase==='playing'&&pixelCap>1){
@@ -166,12 +180,14 @@ export function createView(el,flight,surface,context,fallback){
     const k=1-Math.exp(-dt*6.4),speed=f.phase==='playing'?f.v:0;
     focusX=snap?f.x:T.MathUtils.lerp(focusX,f.x,k);
     focusY=snap?f.y:T.MathUtils.lerp(focusY,f.y,1-Math.exp(-dt*4.3));
-    const depth=portrait?13:9.4,distance=depth+f.boost*1.35;
+    const grab=f.grip;
+    const toss=f.projectile?clamp(1.15-f.launchAge*.37,0,1)*(f.hook?.1:1):0;
+    const depth=portrait?13:9.4,distance=depth+f.boost*1.35+grab*(portrait?.9:.6);
     const curveHeading=Math.atan((lane(f.s+25)-lane(f.s-6))/31);
-    const heading=curveHeading-focusX*.011;
+    const heading=curveHeading-focusX*.011+grab*(reduced?.04:portrait?.36:.52);
     face=snap?heading:T.MathUtils.lerp(face,heading,1-Math.exp(-dt*9));
     camGoal.set(lane(f.s)+focusX*.84-distance*Math.sin(face),
-      focusY+depth*.305+1,-f.s+distance*Math.cos(face));
+      focusY+depth*.305+1-grab*(portrait?3.5:2.65),-f.s+distance*Math.cos(face));
     // Delayed follow, with a short spring impulse on a taut line or recoil.
     if(snap)camera.position.copy(camGoal);
     else {
@@ -185,15 +201,15 @@ export function createView(el,flight,surface,context,fallback){
     const scale=reduced?.18:1;
     const desiredRoll=clamp(-f.vx*.006-f.bank*.055-bend(f.s)*speed*speed*.007,-.19,.19);
     bank=T.MathUtils.lerp(bank,desiredRoll,k);
-    pitch=T.MathUtils.lerp(pitch,-.093+clamp(f.vy*.003,-.085,.065),k);
-    fov=snap?(portrait?73:63):T.MathUtils.lerp(fov,(portrait?73:63)+scale*(Math.max(0,f.v-20)*.43+f.boost*7+punch),1-Math.exp(-7*dt));
+    pitch=T.MathUtils.lerp(pitch,-.093+.191*grab+clamp(f.vy*.003,-.085,.065),k);
+    fov=snap?(portrait?73:63):T.MathUtils.lerp(fov,(portrait?73:63)+scale*(Math.max(0,f.v-20)*.43+f.boost*7+punch+5*toss),1-Math.exp(-7*dt));
     camera.fov=fov;camera.updateProjectionMatrix();camera.rotation.order='YXZ';
     camera.rotation.set(pitch+scale*kick*.053*Math.sin(t*53),-face+scale*kick*.037*Math.cos(t*42),scale*(bank+rolling));
     camera.updateMatrixWorld();kick*=Math.exp(-9*dt);punch*=Math.exp(-6*dt);rolling*=Math.exp(-6*dt);
     runner.root.position.set(f.wx,f.y,-f.s);
     runner.root.rotation.set(.012*f.vy+.13*f.tension,-Math.atan(slope(f.s))-.023*f.vx,clamp(-f.bank*.33-.013*f.vx+rolling,-.6,.6),'YXZ');
-    const pose={vy:f.vy,tension:f.tension};
-    runner.animate(t,speed,!!f.hook,f.bank,pose);
+    const pose={vy:f.vy,tension:f.tension,grab,toss};
+    runner.animate(t,speed,!!f.hook&&grab<.5,f.bank,pose);
     const birdOut=!!f.hawk;
     if(wasOut!==birdOut){birdStart.copy(hawk.root.position);birdClock=0;wasOut=birdOut}
     birdClock+=dt;
@@ -211,17 +227,24 @@ export function createView(el,flight,surface,context,fallback){
      hawk.root.position.y+=wingArc*(birdOut?3.6:2.05);
      hawk.root.position.x+=wingArc*(birdOut?-2.8:3.65)
     }else hawk.root.position.lerp(birdGoal,1-Math.exp(-dt*(birdOut?30:9)));
-    const birdScale=f.hawk?1.12:.67;
+    const birdScale=f.hawk?1.12+grab*.86:.67;
     hawk.root.scale.setScalar(snap?birdScale:T.MathUtils.lerp(hawk.root.scale.x,birdScale,k));
     hawk.root.rotation.set(.08+.44*wingArc*(birdOut?1:-1)+.006*f.vy,-face-.011*f.vx+.17*Math.cos(t*1.42),
       -.012*f.vx+wingArc*.64+.14*Math.sin(t*1.8),'YXZ');
-    hawk.animate(t,Math.max(16,speed),f.hook?.kind==='hawk',f.bank,pose);
+    hawk.animate(t,Math.max(16,speed),f.grabbing,f.bank,pose);
+    if(grab>0){
+     hawk.root.position.addScaledVector(runner.grabPosition(v).sub(hawk.gripPosition(pivot)),grab);
+    }
+    echo-=dt;
+    if(toss>.2&&echo<=0){
+     pivot.set(f.wx,f.y+.9,-f.s+.5);fx.burst('hawk',pivot,1);echo=.115;
+    }
     const a=f.hook;
     if(a?.kind==='hawk')hawk.harnessPosition(dir);else if(a)dir.set(worldX(a),a.y,-a.s);
-    cable.draw(dt,runner.handPosition(hand),a?dir:null,f.tension,a?.kind==='hawk',f.sweet);
-    wind.visible=!reduced&&(f.boost>.02||f.vy<-16||speed>33);
+    cable.draw(dt,runner.handPosition(hand),a&&grab<.84?dir:null,f.tension,a?.kind==='hawk',f.sweet);
+    wind.visible=!reduced&&(toss>0||f.boost>.02||f.vy<-16||speed>33);
     wind.quaternion.copy(camera.quaternion);wind.position.copy(camera.position);
-    wind.translateZ((t*30)%4);wind.material.opacity=Math.min(.4,f.boost*.57+Math.max(0,Math.abs(f.vy)-16)*.018+Math.max(0,speed-33)*.022)
+    wind.translateZ((t*30)%4);wind.material.opacity=Math.min(.42,toss*.4+f.boost*.57+Math.max(0,Math.abs(f.vy)-16)*.018+Math.max(0,speed-33)*.022)
    }
   }
   const target=f.target;
@@ -231,14 +254,17 @@ export function createView(el,flight,surface,context,fallback){
    for(const {a,halo,core,g} of sites)if(g.visible){core.rotation.y=t*2;halo.visible=a===target&&!f.hook;halo.scale.setScalar(1.9+.21*Math.sin(t*5))}
    for(let i=0;i<dangers.length;i++){
     const dist=walls[i].s-f.s;
-    if(dist<-.3)dangers[i].visible=false;
+    dangers[i].position.x=lane(walls[i].s)-walls[i].safe*9.5+wallShift(walls[i],f.elapsed);
+    if(dist<-.3||f.shattered.has(walls[i].s))dangers[i].visible=false;
     const hit=f.end?.type==='wall'&&dist===0;
     dangers[i].position.z=-walls[i].s+(hit?-.56*Math.sin(u*36)*Math.exp(-u*6):0);
     dangers[i].rotation.y=hit?.033*Math.sin(u*30)*Math.exp(-u*4):0;
    }
    wallTint.opacity=f.end?.type==='wall'?.67-.36*u:.43+.04*Math.sin(5*t);
    sealTint.opacity=f.end?.type==='locked'?.42+.21*Math.sin(u*12)**2:.4;
-   for(const {s,halves,g} of shutters){
+   for(const {s,halves,bull,g} of shutters){
+    bull.visible=!f.open.has(s);bull.position.set(bullX(s,f.elapsed),3+.5*Math.sin(t*3),.12);
+    bull.children[3].rotation.y=t*3.6;
     if(s<f.s-.2)g.visible=false;
     for(let i=0;i<2;i++){
      const open=f.open.has(s),side=i?1:-1;
@@ -270,5 +296,21 @@ export function createView(el,flight,surface,context,fallback){
   }
   return best
  }
- return {draw,project,pick,canvas,react,reset}
+ function dispose(){
+  window.removeEventListener('resize',size);
+  if(fallback)return;
+  const resources=new Set();
+  scene.traverse(obj=>{
+   if(obj.isInstancedMesh)resources.add(obj);
+   if(obj.geometry)resources.add(obj.geometry);
+   if(!obj.material)return;
+   for(const mat of [obj.material].flat()){
+    resources.add(mat);if(mat.map)resources.add(mat.map);
+    for(const u of Object.values(mat.uniforms||{}))if(u.value?.isTexture)resources.add(u.value)
+   }
+  });
+  for(const item of resources)item.dispose();
+  renderer.renderLists.dispose()
+ }
+ return {draw,project,pick,canvas,react,reset,dispose,renderer}
 }

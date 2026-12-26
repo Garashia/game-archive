@@ -2,6 +2,9 @@
 // All architecture in a city block shares one instanced draw call.
 import * as T from './vendor/three.module.js';
 import {lane} from './bend.js';
+import {drawWeather} from './skyline.js?v=5';
+
+const skyDefines=stage=>stage===1?{NIGHT:1}:stage===2?{DAWN:1}:{};
 
 function paint(w,h,draw){
   const c=document.createElement('canvas');
@@ -12,24 +15,26 @@ function paint(w,h,draw){
   return texture;
 }
 
-function twilight(scene,rand){
+function twilight(scene,rand,stage){
+  const night=stage===1,dawn=stage===2;
   const skyline=paint(2048,768,(c,w,h)=>{
+    drawWeather(c,w,600,550,rand,stage);
     // The alpha channel is coverage, dark mountains have solid coverage.
     for(let k=0;k<56;k++){
       const x=rand()*w, y=80+rand()*510;
       const width=45+rand()*320, depth=rand()*13+1;
-      const tint=y>410?'255,227,175':y>270?'255,176,159':'242,157,176';
+      const tint=night?'83,103,219':dawn?'255,248,209':y>410?'255,227,175':y>270?'255,176,159':'242,157,176';
       for(let a=0;a<24;a++){
         const local=rand()-.5;
         const sy=y+local*depth*.6+rand()*depth*(1-1.8*Math.abs(local));
         const len=(.06+rand()*.36)*width;
-        c.fillStyle='rgba('+tint+','+(.04+rand()*.13)+')';
+        c.fillStyle='rgba('+tint+','+(night?.02+rand()*.04:.04+rand()*.13)+')';
         c.beginPath();
         c.ellipse(x+local*width,sy,len,.55+rand()*2.4,-.02,0,Math.PI*2);c.fill();
       }
     }
     for(let i=0;i<3;i++){
-      c.fillStyle=['#ef9e96','#c38c9d','#927ca0'][i];
+      c.fillStyle=(night?['#643a85','#493c80','#2e2c60']:dawn?['#edc793','#a5c1ca','#82a6c2']:['#ef9e96','#c38c9d','#927ca0'])[i];
       c.beginPath();c.moveTo(0,h);
       let noise=0;
       for(let x=0;x<=w;x+=3){
@@ -41,13 +46,13 @@ function twilight(scene,rand){
     for(let x=0;x<w;){
       const width=4+rand()*14;
       const height=73+rand()*53;
-      c.fillStyle='#88749a'; c.fillRect(x,h-height,width,height);
+      c.fillStyle=night?'#231e54':dawn?'#7097ac':'#88749a'; c.fillRect(x,h-height,width,height);
       if(rand()<.35)c.fillRect(x+width*.5,h-height-10,1,16);
       x+=width+rand()*3;
     }
   });
   const mat=new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,depthTest:false,
+    side:T.BackSide,depthWrite:false,depthTest:false,defines:skyDefines(stage),
     uniforms:{horizon:{value:skyline}},
     vertexShader:`
       varying vec3 vRay;
@@ -62,19 +67,53 @@ function twilight(scene,rand){
       void main(){
         vec3 d=normalize(vRay);
         float y=d.y;
+        #ifdef NIGHT
+        vec3 sky=mix(vec3(.69,.35,.61),vec3(.24,.21,.54),smoothstep(-.03,.16,y));
+        sky=mix(sky,vec3(.045,.07,.24),smoothstep(.09,.44,y));
+        sky=mix(sky,vec3(.012,.018,.092),smoothstep(.39,.85,y));
+        #elif defined(DAWN)
+        vec3 sky=mix(vec3(1.,.93,.72),vec3(1.,.80,.48),smoothstep(-.12,.095,y));
+        sky=mix(sky,vec3(.29,.79,.81),smoothstep(.08,.32,y));
+        sky=mix(sky,vec3(.13,.37,.66),smoothstep(.28,.82,y));
+        #else
         vec3 sky=mix(vec3(.99,.665,.48),vec3(1.,.75,.53),smoothstep(-.17,.035,y));
         sky=mix(sky,vec3(.966,.506,.546),smoothstep(.02,.24,y));
         sky=mix(sky,vec3(.443,.34,.624),smoothstep(.18,.53,y));
         sky=mix(sky,vec3(.086,.13,.355),smoothstep(.43,.84,y));
+        #endif
+        #ifdef NIGHT
+        vec3 moon=normalize(vec3(.205,.229,-1.));
+        float r=distance(d,moon);
+        vec2 p=(d.xy-moon.xy)/.065;
+        vec3 disk=vec3(.84,.98,1.);
+        disk-=vec3(.1,.08,.03)*(
+          (1.-smoothstep(.3,.33,length(p-vec2(-.35,.31))))+
+          (1.-smoothstep(.25,.29,length(p-vec2(.18,-.18))))+
+          (1.-smoothstep(.14,.16,length(p-vec2(.47,.19))))+
+          (1.-smoothstep(.1,.12,length(p-vec2(-.41,-.38)))));
+        sky+=vec3(.24,.54,.8)*exp(-10.*r);
+        sky=mix(sky,disk,1.-smoothstep(.064,.0655,r));
+        #else
+        #ifdef DAWN
+        float r=distance(d,normalize(vec3(.22,.154,-1.)));
+        #else
         float r=distance(d,normalize(vec3(.22,.115,-1.)));
+        #endif
         sky+=vec3(.21,.17,.065)*exp(-r*4.6)+vec3(.036,.09,.032)*exp(-r*13.);
         vec3 disk=mix(vec3(1.,.863,.594),vec3(1.,.995,.867),smoothstep(.02,.21,y));
         sky=mix(sky,disk,1.-smoothstep(.086,.0875,r));
         sky+=vec3(.03,.021,.005)*(1.-smoothstep(.087,.106,r));
+        #endif
         vec2 uv=vec2(.5+.48*d.x,.22+.995*y);
         vec4 horizonLayer=texture2D(horizon,clamp(uv,0.,1.));
         sky=mix(sky,horizonLayer.rgb,horizonLayer.a*(1.-smoothstep(.68,.79,y)));
+        #ifdef NIGHT
+        sky=mix(sky,vec3(.043,.042,.133),1.-smoothstep(-.52,-.065,y));
+        #elif defined(DAWN)
+        sky=mix(sky,vec3(.15,.27,.42),1.-smoothstep(-.52,-.065,y));
+        #else
         sky=mix(sky,vec3(.22,.21,.365),1.-smoothstep(-.52,-.065,y));
+        #endif
         gl_FragColor=vec4(sky,1.);
       }`
   });
@@ -83,7 +122,7 @@ function twilight(scene,rand){
   return sky;
 }
 
-function makeWindows(rand){
+function makeWindows(rand,stage){
   // Each horizontal quarter of the atlas is a different kind of façade.
   return paint(1024,512,(c,w,h)=>{
     for(let style=0;style<4;style++){
@@ -91,14 +130,16 @@ function makeWindows(rand){
       c.fillStyle='#010308';c.fillRect(u,0,256,h);
       for(let row=0;row<32;row++){
         const office=rand(), glass=style===0||style===3;
-        const lit=office>.77?.68:office<.19?.015:.18;
+        const lit=stage===1?(office>.67?.69:.3):office>.77?.68:office<.19?.015:.18;
         const step=style===1?32:16;
         const ax=[1,3,4,1][style],ay=[2,2,4,1][style];
         for(let i=0;i<256;i+=step){
           const px=u+i+ax,py=row*16+ay;
           const brightness=rand();
           if(rand()<lit){
-            c.fillStyle=brightness>.48?'#ffb266':brightness>.31?'#ffdeb2':brightness>.17?'#75c8e6':'#ff7950';
+            c.fillStyle=stage===1?(brightness>.54?'#57f9ff':brightness>.3?'#a282ff':brightness>.14?'#fb6bdf':'#ffdea5'):
+              stage===2?(brightness>.55?'#ffe696':brightness>.2?'#9ceeee':'#fff1d5'):
+              brightness>.48?'#ffb266':brightness>.31?'#ffdeb2':brightness>.17?'#75c8e6':'#ff7950';
           }else c.fillStyle=brightness>.78?'#25436b':brightness>.43?'#122745':'#0b1630';
           c.fillRect(px,py,step-ax*2,16-2*ay);
           c.fillStyle='rgba(9,14,42,.48)'; c.fillRect(px,py+4,step-ax*2,2);
@@ -131,9 +172,10 @@ function makeSigns(){
   });
 }
 
-function cityMaterial(rand){
+function cityMaterial(rand,stage){
   return new T.ShaderMaterial({
-    uniforms:{fronts:{value:makeWindows(rand)},boards:{value:makeSigns()}},
+    defines:skyDefines(stage),
+    uniforms:{fronts:{value:makeWindows(rand,stage)},boards:{value:makeSigns()}},
     vertexShader:`
       varying vec3 vTag,vWorld,vFace;
       varying vec2 vTile,vUV;
@@ -154,8 +196,14 @@ function cityMaterial(rand){
       void main(){
         float h=smoothstep(-8.,98.,vWorld.y);
         float sunny=clamp(-vFace.x*.72-vFace.z*.18+vFace.y*.9,0.,1.);
+        #ifdef NIGHT
+        vec3 col=mix(vec3(.014,.02,.085),vec3(.082,.084,.22),vTag.z)+vec3(.14,.05,.18)*sunny*h;
+        #elif defined(DAWN)
+        vec3 col=mix(vec3(.07,.19,.29),vec3(.27,.5,.64),h*(.78+.22*vTag.z))+vec3(.6,.19,-.06)*sunny*h;
+        #else
         vec3 base=mix(vec3(.036,.055,.134),vec3(.143,.18,.312),vTag.z);
         vec3 col=base*(.6+.59*h)+vec3(.27,.105,.08)*sunny*h;
+        #endif
         if(vTag.x<.5&&abs(vFace.y)<.5){
           vec2 uv=vTile/vec2(16.,32.)+vTag.z;
           vec3 win=texture2D(fronts,vec2((vTag.y+fract(uv.x))*.25,fract(uv.y))).rgb;
@@ -164,35 +212,50 @@ function cityMaterial(rand){
           float a=fract(vTile.x*.2);
           if(a<.055)col*=.52;
           if(vUV.y>.972)col*=.43;
+          #ifdef NIGHT
+          col+=vec3(.16,.03,.24)*h*sunny*smoothstep(.5,1.,vUV.y);
+          #else
           col+=vec3(.23,.1,.08)*h*sunny*smoothstep(.5,1.,vUV.y);
+          #endif
         }else if(vTag.x>2.5){
           if(vFace.z>.8||abs(vFace.x)>.8)col=texture2D(boards,vec2((vTag.y+vUV.x)*.125,vUV.y)).rgb;
         }else if(vTag.x>1.5){
+          #ifdef NIGHT
+          col=vTag.y<.5?vec3(.18,.96,1.):vTag.y<1.5?vec3(1.,.15,.75):vTag.y<2.5?vec3(1.,.87,.55):vec3(.5,.4,1.);
+          #else
           col=vTag.y<.5?vec3(.34,.938,1.):vTag.y<1.5?vec3(1.,.41,.32):vTag.y<2.5?vec3(1.,.79,.4):vec3(.58,.56,1.);
+          #endif
         }else if(vFace.y>.5){
           col+=vec3(.105,.075,.09);
         }
         float dist=length(cameraPosition-vWorld);
         float fog=1.-exp(-pow(dist*.0054,1.64));
+        #ifdef NIGHT
+        vec3 haze=mix(vec3(.11,.073,.3),vec3(.46,.28,.68),smoothstep(0.,115.,vWorld.y));
+        #elif defined(DAWN)
+        vec3 haze=mix(vec3(.4,.59,.71),vec3(1.,.87,.62),smoothstep(0.,96.,vWorld.y));
+        #else
         vec3 haze=mix(vec3(.372,.358,.554),vec3(.965,.617,.561),smoothstep(10.,125.,vWorld.y));
         vec3 ray=normalize(vWorld-cameraPosition);
         haze+=vec3(.21,.128,.047)*smoothstep(.91,1.,dot(ray,normalize(vec3(.22,.115,-1.))));
+        #endif
         gl_FragColor=vec4(mix(col,haze,fog),1.);
       }`
   });
 }
 
-export function createCity(scene){
-  let state=32011;
+export function createCity(scene,stage=0){
+  const night=stage===1,dawn=stage===2;
+  let state=32011+stage*521;
   const rand=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
-  scene.fog=new T.FogExp2(0xcf92a0,.0049);
-  const sky=twilight(scene,rand);
-  scene.add(new T.HemisphereLight(0xffe9e2,0x768dcc,1.85));
-  const sunlight=new T.DirectionalLight(0xffb777,2.32);
+  scene.fog=new T.FogExp2(night?0x44398c:dawn?0xaccad5:0xcf92a0,.0049);
+  const sky=twilight(scene,rand,stage);
+  scene.add(new T.HemisphereLight(night?0xb1d7ff:dawn?0xfff7dc:0xffe9e2,night?0x8867c4:0x768dcc,1.85));
+  const sunlight=new T.DirectionalLight(night?0xa598ff:dawn?0xffd789:0xffb777,2.32);
   sunlight.position.set(42,38,-55);scene.add(sunlight);
-  const rim=new T.DirectionalLight(0xb2ddff,1.28);
+  const rim=new T.DirectionalLight(night?0x6beaff:0xb2ddff,1.28);
   rim.position.set(-24,21,35);scene.add(rim);
-  const geo=new T.BoxGeometry(1,1,1),material=cityMaterial(rand),tmp=new T.Object3D();
+  const geo=new T.BoxGeometry(1,1,1),material=cityMaterial(rand,stage),tmp=new T.Object3D();
   const blocks=[];
   for(let chunk=-1;chunk<=10;chunk++){
     const start=-144*chunk, batch=[];
@@ -227,7 +290,7 @@ export function createCity(scene){
           const near=23.5+layer*30+rand()*7;
           const x=side*(near+w/2), z=start-stride*(i+.5), front=z+d/2;
           offset=lane(-z);
-          let h=27+rand()*38+layer*9;
+          let h=(night?33:dawn?17:27)+rand()*38+layer*9;
           if(rand()<.22)h+=15+rand()*23;
           if(chunk===0&&side>0&&layer===0&&i>=2)h=36+rand()*17;
           const tint=rand(),style=Math.floor(rand()*4),light=Math.floor(rand()*4);

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {clamp} from './motion.js?v=3';
+import {clamp} from './motion.js?v=5';
 const tau=Math.PI*2, sin=Math.sin,cos=Math.cos;
 export const duration={wall:1.48,locked:1.85,fall:2.05,finish:1.95};
 const smooth=(n,a=0,b=1)=>{const q=clamp((n-a)/(b-a),0,1);return q*q*(3-2*q)};

@@ -1,11 +1,11 @@
 // A second renderer for browsers without WebGL. Reuse the same perspective
 // camera, geometry, joints, effects and simulation. Only the city uses LOD art.
 import * as T from './vendor/three.module.js';
-import {makeSkyline} from './skyline.js';
+import {makeSkyline} from './skyline.js?v=5';
 import {makeInk} from './ink.js';
 
-export function makePaper(canvas){
- const ctx=canvas.getContext('2d',{alpha:false}),city=makeSkyline(),paint=makeInk();
+export function makePaper(canvas,stage){
+ const ctx=canvas.getContext('2d',{alpha:false}),city=makeSkyline(stage),paint=makeInk();
  const m=new T.Matrix4(),color=new T.Color(),near=.2;
  let w=1,h=1,ratio=1,focal=1,cam;
  function setPixelRatio(n){ratio=Math.min(1.35,n)}

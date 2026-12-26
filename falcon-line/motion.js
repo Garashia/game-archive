@@ -1,56 +1,67 @@
 import {worldX,slope,bend} from './bend.js';
 // s is depth along the run, x is displacement from the winding avenue.
-export const FINISH=1000, CHECKS=[0,315,655], LOW=27, STEP=1/120;
+import {routes,layout} from './routes.js?v=5';
+export {routes};
+export const LOW=27, STEP=1/120;
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
-export const sectors=['夕映え埠頭','鉄塔回廊','雲上街'];
-export const anchors=[
- [32,-6,71],[72,8,72],[113,-8,69],[151,-10,75],[194,9,73],[236,8,75],[274,-7,70],[303,9,71],
- [348,-7,72],[388,8,77],[430,11,72],[476,-6,73],[571,8,78],[609,-9,72],[642,7,75],
- [689,8,72],[734,-11,76],[776,-7,73],[814,9,77],[918,-10,75],[955,6,74],[991,-5,70]
-].map(([s,x,y],i)=>({s,x,y,i,kind:'roof'}));
-export const walls=[[178,-1],[257,1],[385,1],[461,-1],[594,1],[722,-1],[797,1],[943,-1]].map(([s,safe])=>({s,safe}));
-export const feathers=[[53,-4],[96,6],[139,-8],[166,-8],[211,8],[243,8],[286,-8],[362,-7],[398,8],[455,-7],[525,-3],[580,8],[621,-8],[701,-7],[737,-9],[784,7],[858,7],[896,-7],[936,-8],[982,5]].map(([s,x])=>({s,x,y:56+Math.cos(s*.087)*3.2}));
-export const gaps=[[476,571],[814,918]],seals=[538,880];
-export const inGap=s=>gaps.some(([a,b])=>s>a-3&&s<b-54);
+export let stage,route,FINISH,CHECKS,sectors,anchors,walls,seals,feathers;
+export function useStage(id){
+ stage=id;route=routes[id];FINISH=route.length;CHECKS=route.checks;sectors=route.sectors;
+ ({anchors,walls,seals,feathers}=layout(id));
+}
+useStage(0);
+export const CATCH={min:.52,start:.72,end:1.24,max:1.62};
+export const wallShift=(b,t)=>stage===1?3.25*Math.sin(t*1.77+b.i*2.14):0;
+export const bullX=(s,t)=>stage===0?Math.sin(s)*5:7.6*Math.sin(s+t*1.6);
 export const WINDOW={start:4.5,end:-7.5,limit:-13.5};
 export class Flight {
  constructor(emit=()=>{}){this.emit=emit;this.restart()}
  restart(){
-  this.elapsed=0;this.falls=0;this.section=0;this.maxCombo=0;this.saved={score:0,perfect:0,collected:0};
+  this.elapsed=0;this.falls=0;this.section=0;this.maxCombo=0;this.saved={score:0,perfect:0,collected:0,throws:0,smashed:0,hits:0};
   this.resetPosition()
  }
  resetPosition(){
   Object.assign(this,this.saved,{s:CHECKS[this.section],x:0,y:55,vx:0,vy:0,v:19,charge:2,combo:0,steer:0,
-    hook:null,hawk:null,phase:'ready',last:-1,boost:0,airtime:0,noticeGap:false,tension:0,line:0,
+    hook:null,hawk:null,phase:'ready',last:-1,boost:0,airtime:0,announced:0,carry:0,thrownTo:0,launchAge:20,jet:0,aim:0,shattered:new Set(),tension:0,line:0,
     entered:false,edgeLock:0,warned:0,end:null,bank:0,bankRate:0,descending:false});
   this.got=new Set();this.open=new Set(seals.filter(s=>s<this.s));
  }
  recover(){this.falls++;this.elapsed+=3;this.resetPosition();this.emit('return')}
- get barrier(){return seals.find(s=>!this.open.has(s)&&s>=this.s&&s-this.s<78)}
- unlock(){
-  const b=this.barrier;
-  if(b&&this.hook?.kind==='hawk'){this.open.add(b);this.score+=500;this.emit('unlock',b)}
+ get barrier(){return seals.find(s=>!this.open.has(s)&&s>=this.s&&s-this.s<85)}
+ get grabbing(){return !!this.hawk&&this.hawk===this.hook}
+ get projectile(){return this.s<this.thrownTo}
+ get grip(){
+  if(!this.grabbing)return 0;
+  const p=clamp((this.carry-.07)/.39,0,1);return p*p*(3-2*p)
  }
+ get longShot(){return this.carry>=CATCH.start&&this.carry<=CATCH.end}
  get angle(){return this.hook?this.hook.s-this.s:100}
- get sweet(){return !!this.hook&&this.angle<=WINDOW.start&&this.angle>=WINDOW.end&&this.s-this.attachedAt>3}
+ get sweet(){return this.grabbing?this.longShot:!!this.hook&&this.angle<=WINDOW.start&&this.angle>=WINDOW.end&&this.s-this.attachedAt>3}
+ get obstacle(){return walls.find(w=>w.s>this.s&&w.s-this.s<74&&(!this.barrier||w.s<this.barrier))}
+ clearance(b){return (this.x-wallShift(b,this.elapsed))*b.safe}
+ get crossing(){return !!this.barrier&&this.thrownTo>=this.barrier}
+ get incoming(){return this.barrier&&!this.crossing}
+ get double(){return route.gates.some(a=>a.length===2&&a[0]===this.barrier)}
  get target(){
   if(this.hawk)return this.hawk;
+  if(this.crossing)return null;
   return anchors.find(a=>a.s>this.s+6&&a.s<this.s+56&&a.i!==this.last)??null
  }
  get wx(){return worldX(this)}
  get worldSpeedX(){return this.vx+this.v*slope(this.s)}
  call(){
   if(!['ready','playing'].includes(this.phase))return;
-  if(this.hawk){this.emit('busy');return}
+  if(this.hawk||this.crossing){this.emit('busy');return}
   if(this.charge<1){this.emit('empty');return}
   if(this.hook)this.release();
   this.charge--;
-  const side=this.steer||(this.x>0?-1:1);
+  const side=Math.sign(this.steer)||(this.x>0?-1:1);
   this.hawk={kind:'hawk',s:this.s+22,x:clamp(this.x+this.steer*8,-12,12),y:clamp(this.y+16,64,79),life:3.2,age:0,side,vx:0,vy:0,vs:0};
   this.emit('called');
  }
  connect(preferred){
   if(!['ready','playing'].includes(this.phase)||this.hook)return;
+  if(this.crossing){this.emit('coast');return}
   const a=preferred||this.target;
   if(!a||a.s-this.s>56||a.s-this.s<3||a.i===this.last){this.emit('miss');return}
   if(this.phase==='ready'){this.phase='playing';this.vy=5.6;this.emit('launch')}
@@ -59,12 +70,26 @@ export class Flight {
   this.line=Math.hypot(worldX(a)-this.wx,a.y-this.y-1.3,a.s-this.s)+.4;
   this.winching=0;this.tension=0;
   // The winch spools up over time. No velocity reset when latching mid-flight.
-  this.emit(bird?'hawk':'wire',a);this.unlock()
+  this.carry=0;
+  if(bird){this.aim=this.steer;this.thrownTo=0;this.launchAge=20;this.jet=0}
+  this.emit(bird?'hawk':'wire',a)
  }
  release(forced=false){
   if(!this.hook)return;
   const good=!forced&&this.sweet,old=this.hook;
-  if(old===this.hawk)this.hawk=null;
+  if(old===this.hawk){
+   this.hawk=null;this.hook=null;this.tension=0;
+   if(this.carry<CATCH.min){
+    this.combo=0;this.charge=Math.min(2,this.charge+1);this.emit('slip');return
+   }
+   // A short acceleration pulse, not a teleport. The grip tightens before release.
+   this.throws++;this.firstHit=0;this.jet=good?1:.64;this.launchAge=0;
+   this.thrownTo=this.s+(good?116:78);
+   this.aim=clamp(.7*this.steer+.3*this.aim,-1,1);
+   if(good){this.perfect++;this.combo++;this.maxCombo=Math.max(this.combo,this.maxCombo)}
+   else this.combo=0;
+   this.score+=good?600:200;this.emit('pitch',good);return
+  }
   this.hook=null;this.tension=0;
   if(good){
    this.combo++;this.perfect++;this.maxCombo=Math.max(this.maxCombo,this.combo);
@@ -95,20 +120,34 @@ export class Flight {
   }
   a.vx=(worldX(a)-ox)/dt;a.vy=(a.y-oy)/dt;a.vs=(a.s-os)/dt
  }
+ carryHawk(dt){
+  const age=this.carry;this.carry+=dt;
+  const p=this.grip;
+  this.aim+=(this.steer-this.aim)*(1-Math.exp(-dt*7));
+  // The bird sweeps down, catches the harness then banks into a climbing turn.
+  this.vy+=dt*(24.5+(55+5*Math.sin(this.carry*2.95)-this.y)*8.5-this.vy*4.1);
+  this.v+=dt*(4.8*(24+4*Math.sin(this.carry*3.1)-this.v));
+  this.vx+=dt*(this.aim*12+this.hawk.side*8*Math.cos(this.carry*4));
+  this.tension=.28+.6*p;
+  if(age<.45&&this.carry>=.45)this.emit('grab');
+  if(!this.entered&&this.sweet){this.entered=true;this.emit('sweet')}
+  if(this.carry>=CATCH.max)this.release(true)
+ }
  pull(dt){
-  const a=this.hook,dx=worldX(a)-this.wx,dy=a.y-this.y-1.3,dz=a.s-this.s,bird=a.kind==='hawk';
+  if(this.grabbing){this.carryHawk(dt);return}
+  const a=this.hook,dx=worldX(a)-this.wx,dy=a.y-this.y-1.3,dz=a.s-this.s;
   const d=Math.max(.01,Math.hypot(dx,dy,dz));
   const nx=dx/d,ny=dy/d,nz=dz/d;
   // An elastic, unilateral cable: close slack first, then resist radial separation.
-  // Relative speed includes a moving hawk. Tangential motion survives unlatching.
-  const radial=(this.worldSpeedX-(a.vx||0))*nx+(this.vy-(a.vy||0))*ny+(this.v-(a.vs||0))*nz;
-  const min=bird?11.5:15.5;
-  const reel=(bird?23:17)+Math.max(0,-this.vy)*.34;
+  // Tangential motion survives unlatching. The giant hawk uses the separate carry model.
+  const radial=this.worldSpeedX*nx+this.vy*ny+this.v*nz;
+  const min=15.5;
+  const reel=17+Math.max(0,-this.vy)*.34;
   this.winching+=(reel-this.winching)*(1-Math.exp(-dt*12));
   const old=this.line;
   this.line=Math.min(old,Math.max(min,Math.min(d+.48,old-dt*this.winching)));
   const stretch=d-this.line,extension=(old-this.line)/dt-radial;
-  const force=stretch>0?clamp(28*stretch+7.1*extension,0,bird?129:98):0;
+  const force=stretch>0?clamp(28*stretch+7.1*extension,0,98):0;
   this.tension+=(force/100-this.tension)*(1-Math.exp(-dt*15));
   this.vx+=dt*force*(nx-slope(this.s)*nz);
   this.v+=dt*force*nz;
@@ -128,10 +167,17 @@ export class Flight {
   this.vx+=dt*(this.bank*61-2.58*this.vx-.022*this.vx*Math.abs(this.vx)-.35*curve);
   this.vy+=dt*(-24.5-.016*this.vy*Math.abs(this.vy)+19*thrust);
   this.v+=dt*(3.6-.0095*this.v*this.v+16*thrust-.10*this.vy);
+  this.launchAge+=dt;
+  if(this.projectile){
+   const pulse=Math.sin(Math.PI*clamp(this.launchAge/.36,0,1))*this.jet;
+   this.v+=dt*152*pulse;this.vx+=dt*this.aim*96*pulse;
+   this.vy+=dt*(63*pulse+20-.52*this.vy);
+  }
   this.moveHawk(dt);
   if(this.hook)this.pull(dt);
   // Aerodynamic braking and a soft updraft boundary, never a constant-speed rail.
-  if(this.v>34)this.v-=dt*(this.v-34)*4;
+  const cruise=this.projectile?41+11*Math.exp(-1.4*this.launchAge):34;
+  if(this.v>cruise)this.v-=dt*(this.v-cruise)*4;
   if(this.v<13)this.v+=dt*(13-this.v)*9;
   if(this.y>67)this.vy-=dt*((this.y-67)*6+Math.max(0,this.vy)*2);
   const edge=Math.abs(this.x)-12;
@@ -143,13 +189,27 @@ export class Flight {
    }
   }
   this.y+=dt*this.vy;this.s+=this.v*dt;this.x+=this.vx*dt;
-  this.unlock();
-  for(const s of seals)if(prev<s&&this.s>=s&&!this.open.has(s)){this.endRun('locked',s);return}
+  if(this.incoming&&this.announced!==this.barrier){
+   this.announced=this.barrier;
+   if(this.charge<1&&!this.hawk)this.charge=1;
+   this.emit('gap')
+  }
+  for(const s of seals)if(prev<s&&this.s>=s&&!this.open.has(s)){
+   const pair=route.gates.find(group=>group[1]===s);
+   if(this.thrownTo<s||(pair&&(this.firstHit!==pair[0]||this.jet!==1))){this.endRun('locked',s);return}
+   this.firstHit=s;this.open.add(s);this.smashed++;
+   const hit=Math.abs(this.x-bullX(s,this.elapsed))<3.75;
+   if(hit){this.hits++;this.charge=Math.min(2,this.charge+1)}
+   this.score+=hit?2000:750;this.emit(hit?'bull':'unlock',s)
+  }
   for(const b of walls){
    if(this.s>b.s-74&&this.s<b.s&&this.warned<b.s&&b===walls.find(w=>w.s>this.s)){this.warned=b.s;this.emit('warn',b.safe)}
    if(prev<b.s&&this.s>=b.s){
-    if(this.x*b.safe<1.4){this.endRun('wall',b.s,b.safe);return}
-    this.score+=this.x*b.safe<3.4?400:100;this.emit(this.x*b.safe<3.4?'near':'evade',b.safe);
+    if(this.clearance(b)<1.4&&this.projectile){
+     this.shattered.add(b.s);this.score+=550;this.emit('break',b.safe);continue
+    }
+    if(this.clearance(b)<1.4){this.endRun('wall',b.s,b.safe);return}
+    this.score+=this.clearance(b)<3.4?400:100;this.emit(this.clearance(b)<3.4?'near':'evade',b.safe);
    }
   }
   for(let i=0;i<feathers.length;i++){
@@ -163,12 +223,10 @@ export class Flight {
   if(this.y>43)this.descending=false;
   if(this.y<LOW){this.endRun('fall');return}
   if(this.section<2&&this.s>=CHECKS[this.section+1]){
-   this.section++;this.saved={score:this.score,perfect:this.perfect,collected:this.collected};
+   this.section++;this.saved={score:this.score,perfect:this.perfect,collected:this.collected,throws:this.throws,hits:this.hits,smashed:this.smashed};
    this.charge=2;this.emit('checkpoint')
   }
-  if(inGap(this.s)&&!this.noticeGap){this.noticeGap=true;if(this.barrier){if(!this.hawk&&this.charge<1)this.charge=1;this.emit('gap')}}
-  if(!inGap(this.s))this.noticeGap=false;
-  if(this.s>=FINISH){this.s=FINISH;this.score+=Math.max(0,Math.round(80-this.elapsed))*50;this.endRun('finish',FINISH)}
+  if(this.s>=FINISH){this.s=FINISH;this.score+=Math.max(0,Math.round(.08*FINISH-this.elapsed))*50;this.endRun('finish',FINISH)}
  }
  endRun(type,at=this.s,side=this.x>0?-1:1){
   this.s=at;this.phase=type==='finish'?'done':'crash';

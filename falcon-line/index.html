@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111c36">
-<meta name="description" content="鷹を飛ばし、空中でワイヤーをつなぎ替えながら黄昏の摩天楼を駆け抜ける3Dゲーム。スマホ・PC対応。">
+<meta name="description" content="鷹を飛ばし、空中でワイヤーをつなぎ替えながら巨大な鷹に投げられ、三つの摩天楼を駆け抜ける3Dゲーム。スマホ・PC対応。">
 <title>FALCON // LINE  鷹線</title>
-<link rel="stylesheet" href="./style.css?v=3">
+<link rel="stylesheet" href="./style.css?v=5">
+<link rel="stylesheet" href="./stick.css?v=5">
 </head>
 <body>
 <main id="game" data-screen="title">
@@ -19,7 +20,13 @@
   <div id="brand"><i class="wing"><i></i></i> 鷹線 <em></em> WIRE ACTION</div>
   <div id="intro">
     <h1 aria-label="FALCON LINE">FALCON<br><span class="slashes">//</span>LINE</h1>
-    <p>鷹と駆けろ、夕暮れの摩天楼を。</p>
+    <p>鷹が投げる。弾は、あなた。</p>
+    <nav id="routes" aria-label="ステージ選択">
+      <button data-route="0" aria-pressed="true"><small>01　初級</small>夕映え埠頭</button>
+      <button data-route="1" aria-pressed="false"><small>02　中級</small>不夜城</button>
+      <button data-route="2" aria-pressed="false"><small>03　上級</small>雲海列島</button>
+    </nav>
+    <div id="mission"></div>
     <button id="start" class="primary" disabled>読み込み中…</button>
     <button id="help">遊び方</button>
     <div id="record"></div>
@@ -28,7 +35,7 @@
 <button id="audio" class="icon" aria-label="効果音をオン" aria-pressed="false"><span class="speaker"></span></button>
 <section id="hud" hidden>
  <div class="meters">
-  <div><small id="sector">夕映え埠頭</small><b id="distance">0</b><span> / 1000 m</span></div>
+  <div><small id="sector">夕映え埠頭</small><b id="distance">0</b><span id="length"> / 1000 m</span></div>
   <div class="points"><small id="timer">0.00 s</small><b id="score">0</b><span> pt</span></div>
  </div>
  <div id="line"><div id="progress"></div><i></i><i></i></div>
@@ -40,10 +47,10 @@
  <div id="cue"></div>
  <div id="flightData"><span id="speed"></span> <small>km/h</small><span id="alt"></span></div>
  <div class="controls">
-  <div class="steering"><button id="left" aria-label="左へ"><i></i></button><button id="right" aria-label="右へ"><i></i></button></div>
+  <div id="stick" class="steering"></div>
   <div class="abilities"><button id="hawk"><i class="wing"><i></i></i><b>鷹</b><span id="energy"><i></i><i></i></span></button><button id="wire"><i></i><b>ワイヤー</b></button></div>
  </div>
- <div class="keys">A / D　左右移動　　 Q　鷹を飛ばす　　 Space 長押し　接続 ・ 離して滑空</div>
+ <div class="keys">A / D　左右移動　　 Q　鷹を呼ぶ　　 Space 長押し　接続 ・ 金で離して投球</div>
 </section>
 <section id="panel" hidden>
  <div class="sheet">
@@ -55,6 +62,6 @@
 <section id="error" hidden>読み込みに失敗しました。通信を確認して、もう一度お試しください。<button onclick="location.reload()">再読み込み</button></section>
 </main>
 <script type="module">
-import('./game.js?v=4').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
+import('./game.js?v=5').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
 </script>
 </body></html>

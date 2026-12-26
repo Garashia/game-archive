@@ -120,10 +120,8 @@ export function createHawk(){
     }
     for(const s of [-1,1]){
       for(let i=0;i<5;i++)feather(i%2?bronze:russet,umber,[.052*s,.274,-.28+.10*i],[(.24-.015*i)*s,.125,.05+.128*i],.089,.042);
-      // Folded legs and talons
+      // The ankle and toes extend from these tucked thighs.
       ell(umber,.118*s,-.145,.277,.09,.109,.2,.34);
-      rod(ochre,[.118*s,-.211,.33],[.135*s,-.23,.51],.039,.028);
-      for(let i=-1;i<=1;i++)rod(coal,[.135*s,-.23,.51],[.135*s+i*.035,-.218,.616],.022,.004);
       rod(ink,[.012,.327,-.056],[s*.31,.025,.01],.052,.046);
       rod(bark,[s*.31,.025,.01],[.015,-.265,.06],.046,.035);
       rod(ochre,[0,.29,.34],[.245*s,.017,.33],.038,.028);
@@ -138,6 +136,32 @@ export function createHawk(){
     ell(sky,0,-.323,.061,.101,.042,.091);
     for(const s of [-1,1])rod(sky,[0,.365,-.025],[.317*s,.039,.026],.017);
   },bright);
+  // The two feet pivot together. The rear talon opposes the front toes
+  // around the handle, so the grip follows both the bank and the wingbeat.
+  const legs=joint(body,0,-.20,.29),toes=[];
+  const grip=joint(legs,0,-.423,-.13);
+  sculpt(legs,({form,rod})=>{
+    for(const s of [-1,1]){
+      const x=s*.11;
+      form('y',ochre,[[x,-.34,-.13,.061,.065],[x,-.29,-.115,.039,.046],
+        [x,-.133,-.024,.044,.05],[x,-.085,-.009,.063,.064,umber],
+        [x,.036,.008,.068,.069]],6);
+      rod(ivory,[x,-.236,-.084],[x,-.214,-.072],.047,.046);
+    }
+  });
+  for(const d of [-1,1]){
+    const pivot=joint(legs,0,-.328,-.13+d*.025);
+    toes.push({pivot,d});
+    sculpt(pivot,({rod})=>{
+      for(const s of [-1,1])for(const offset of (d>0?[0]:[-1,1])){
+        const x=.11*s;
+        const a=[x+offset*.016,0,0],b=[x+offset*.036,-.029,d*.05];
+        const c=[x+offset*.041,-.088,d*.042],e=[x+offset*.039,-.128,-d*.023];
+        rod(ochre,a,b,.036,.032,5);rod(0xffc14b,b,c,.032,.026,5);
+        rod(coal,c,e,.027,.003,5);
+      }
+    });
+  }
   const head=joint(body,0,.136,-.57);
   sculpt(head,({ell,form,rod})=>{
     ell(ivory,0,-.042,-.061,.226,.236,.26);
@@ -184,11 +208,20 @@ export function createHawk(){
     const {pull,load,direction,climb,dive}=follow(t,hooked,steer,pose);
     const {end='',side=1}=pose,u=saturate(pose.u??0);
     const event=smoothstep(u,0,.16);
+    const grab=end?0:saturate(pose.grab??0),toss=end?0:saturate(pose.toss??0);
+    const reach=smoothstep(grab,0,.72),close=smoothstep(grab,.64,1);
+    legs.rotation.x=-1.79*(1-reach);
+    legs.scale.y=legs.scale.z=.65+.35*reach;
+    for(const {pivot,d} of toes)pivot.rotation.x=-d*.87*reach*(1-close);
     const phase=5.7*t,glide=.49*(.55+.45*Math.cos(t*1.36));
     let energy=lerp(glide,.28+.15*load,pull),stroke=phase;
     let pitch=.1*climb-.13*dive+.12*load,bank=-direction*.35,fold=.16*dive,flare=0;
     let gaze=-direction*.33+.12*Math.sin(t*1.89),look=.08+.08*Math.sin(t*2.25);
-    if(end==='fall'){
+    if(grab||toss){
+      energy=lerp(energy,.42+.14*Math.sin(t*3.8),grab);
+      flare+=.14*grab+.30*toss;pitch+=.10*grab-.21*toss;
+      bank*=1-.6*grab;look-=.67*reach;gaze*=1-.8*reach;
+    }else if(end==='fall'){
       // Fold into the dive, flare the primaries to brake beside the runner.
       const diveIn=event*(1-smoothstep(u,.49,.89));
       fold+=.83*diveIn;pitch+=-.43*diveIn+.17*event;bank+=side*.39*Math.sin(u*6.28);
@@ -218,7 +251,8 @@ export function createHawk(){
     }
     ribbons.forEach((r,i)=>r(t,Math.max(14,speed),i*2,.11*climb-.24*dive,-bank*.2));
   }
-  animate(0);return {root,animate,harnessPosition:out=>harness.getWorldPosition(out)};
+  animate(0);return {root,animate,harnessPosition:out=>harness.getWorldPosition(out),
+    gripPosition:out=>grip.getWorldPosition(out)};
 }
 export function createRunner(){
   const root=new T.Group(),torso=joint(root,0,.92,0),limbs=[],cloak=[];
@@ -252,6 +286,15 @@ export function createRunner(){
     rod(sky,[0,.302,.303],[0,.302,.321],.039);
     for(const s of [-1,1])rod(sky,[.022*s,.741,-.225],[.098*s,.758,-.197],.01,.018);
   },bright);
+  // A gold rail unfolds out of the backpack as the bird reaches for it.
+  const rack=joint(torso,0,.35,.215),handle=joint(rack,0,.348,.118);
+  sculpt(rack,({rod})=>{
+    for(const s of [-1,1]){
+      rod(copper,[s*.102,0,.028],[s*.211,.344,.118],.036,.033);
+      rod(ink,[s*.229,.348,.118],[s*.272,.348,.118],.055);
+    }
+    rod(0xffca54,[-.245,.348,.118],[.245,.348,.118],.042);
+  });
   const scarf=pennant(torso,[-.185,.567,.107],1.03,.111,[red,red,red,0xffab36,red]);
   const tie=pennant(torso,[-.144,.529,.134],.674,.06,[0xe3371b,red,red,red,ochre]);
   for(const s of [-1,1]){
@@ -290,10 +333,19 @@ export function createRunner(){
     const float=fast*(1-climb-dive)*(1-pull);
     const event=end?smoothstep(u,0,end==='wall'?.09:.18):0;
     const recoil=Math.sin(Math.PI*saturate(u*1.72)),balance=Math.sin(8*t);
+    const grab=end?0:saturate(pose.grab??0),toss=end?0:saturate(pose.toss??0);
+    const flail=Math.sin(Math.PI*grab),brace=smoothstep(grab,.46,.98);
+    rack.scale.setScalar(.12+.88*smoothstep(grab,0,.72));
     let pitch=-.21*fast+.18*pull+.12*load+.12*climb-.25*dive;
     let yaw=-.13*direction+.11*pull,roll=-.26*direction+.065*pull;
     let wind=.35*climb-.67*dive+.04*load,trail=-direction*.44;
-    if(end==='wall'){
+    if(grab||toss){
+      pitch=lerp(lerp(pitch,.10+.10*Math.sin(7*t),grab),-1.15,toss);
+      yaw+=.25*flail*Math.cos(11*t)-.2*brace+.17*toss;
+      roll=lerp(roll,.32*balance*flail-.09*direction,grab);
+      wind=lerp(wind,-.3,grab);wind=lerp(wind,1.07,toss);
+      trail+=.45*grab;
+    }else if(end==='wall'){
       pitch+=.39*recoil-.24*event;yaw+=side*.62*recoil;roll+=side*.28*event;
       wind+=.54*recoil;trail-=.57*side*event;
     }else if(end==='locked'){
@@ -316,7 +368,26 @@ export function createRunner(){
       let fold=0,knee=(s===1?.62:-.21)*fast+cycle*s+.35*climb-.33*dive+.21*load;
       let stance=.08+.15*fast+.10*float+.09*direction*s;
       let shin=-.08-fast*(s===1?.98:.65)-cycle*s-.31*climb+.29*load;
-      if(end==='wall'){
+      if(grab||toss){
+        // Scramble for balance, tuck in, then punch one hand into the slipstream.
+        const wave=Math.sin(t*16+s*1.41),punch=s===1;
+        armX=lerp(armX,.23+.95*wave,flail);
+        spread=lerp(spread,1.45+.50*Math.cos(t*15+s),flail);
+        elbow=lerp(elbow,.62+.48*wave,flail);
+        knee=lerp(knee,.38+.83*wave,flail);
+        shin=lerp(shin,-.95+.55*Math.cos(t*16-s),flail);
+        armX=lerp(armX,punch?.11:1.14,brace);
+        spread=lerp(spread,.45,brace);
+        elbow=lerp(elbow,punch?1.64:.97,brace);
+        knee=lerp(knee,(punch?1.33:.62)+.13*wave,brace);
+        shin=lerp(shin,punch?-1.68:-1.24,brace);
+        armX=lerp(armX,punch?2.88:-.09,toss);
+        spread=lerp(spread,punch?.12:1.08+.07*balance,toss);
+        elbow=lerp(elbow,punch?.055:.31,toss);
+        knee=lerp(knee,punch?-.21:.22,toss);
+        shin=lerp(shin,punch?-.18:-.56,toss);
+        stance=lerp(stance,.17+.27*flail,Math.max(grab,flail,toss));
+      }else if(end==='wall'){
         // Brace on contact, recoil asymmetrically, then curl in.
         const brace=smoothstep(u,.06,.44),struck=s===side;
         armX=lerp(armX,1.47-brace*(struck?1.87:.8),event);
@@ -362,5 +433,6 @@ export function createRunner(){
     });
     scarf(t,speed,0,wind,trail);tie(t,speed,1.87,wind*.8,trail*.64);
   }
-  animate(0);return {root,animate,handPosition:out=>glove.getWorldPosition(out)};
+  animate(0);return {root,animate,handPosition:out=>glove.getWorldPosition(out),
+    grabPosition:out=>handle.getWorldPosition(out)};
 }

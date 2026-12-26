@@ -1,0 +1,122 @@
+#stick {
+ --grip:58px;
+ --axis:0;
+ position:relative;
+ display:block;
+ flex:0 1 188px;
+ min-width:0;
+ height:82px;
+ pointer-events:auto;
+ cursor:grab;
+ touch-action:none;
+ border-radius:44px;
+}
+#stick * {pointer-events:none}
+#stick:focus-visible {outline:2px solid var(--ice);outline-offset:3px}
+#stick .rail {
+ position:absolute;
+ inset:50% 0 auto;
+ transform:translateY(-50%);
+ height:calc(var(--grip) + 10px);
+ border-radius:99px;
+ background:linear-gradient(180deg,#0a1434e8,#142544e8);
+ box-shadow:inset 0 0 0 1px #a6efff91,0 4px 14px #04123255;
+}
+#stick .rail::before,#stick .rail::after {
+ content:"";
+ position:absolute;
+ top:50%;
+ width:10px;
+ height:10px;
+ margin-top:-6px;
+ border:solid #defffce6;
+ border-width:0 0 2.5px 2.5px;
+ transform:rotate(45deg);
+ left:17px;
+}
+#stick .rail::after {left:auto;right:17px;transform:rotate(-135deg)}
+#stick .travel {
+ position:absolute;
+ inset:calc(50% - 2px) calc(var(--grip) / 2 + 5px) auto;
+ height:4px;
+ border-radius:4px;
+ background:#a6cfe84f;
+}
+#stick .travel::before {
+ content:"";
+ position:absolute;
+ top:-5px;
+ height:14px;
+ width:2px;
+ left:calc(50% - 1px);
+ background:#b4fff4;
+ box-shadow:-13px 0 #ccfff94d,13px 0 #ccfff94d;
+}
+#stick .travel::after {
+ content:"";
+ position:absolute;
+ inset:0 0 0 50%;
+ transform-origin:left;
+ transform:scaleX(var(--axis));
+ background:var(--ice);
+ box-shadow:0 0 9px #64faff84;
+}
+#stick .grip {
+ position:absolute;
+ top:50%;
+ left:calc(50% + (50% - var(--grip) / 2 - 5px) * var(--axis));
+ transform:translate(-50%,-50%);
+ width:var(--grip);
+ height:var(--grip);
+ border-radius:50%;
+ color:#c9fff8;
+ background:linear-gradient(160deg,#314d6f,#172343 88%);
+ box-shadow:0 2px 8px #050e2d94,inset 0 0 0 2px #9efcef,inset 0 -4px 0 #09224466;
+}
+#stick .grip::after {
+ content:"";
+ position:absolute;
+ top:50%;left:50%;
+ transform:translate(-50%,-50%);
+ width:3px;height:16px;
+ border-radius:2px;
+ background:currentColor;
+ box-shadow:-6px 0 currentColor,6px 0 currentColor;
+}
+#stick.held {cursor:grabbing}
+#stick.held .grip {
+ color:#0e3446;
+ background:linear-gradient(160deg,#b7fff5,#47e2d2);
+ box-shadow:0 0 16px #67ffe980,inset 0 0 0 2px #dcfff9,inset 0 -4px 0 #206b8a69;
+}
+#stick:not(.held) .grip {transition:left .15s cubic-bezier(.25,.9,.4,1.2)}
+#stick:not(.held) .travel::after {transition:transform .15s ease-out}
+.controls .abilities {flex-shrink:0}
+.controls {column-gap:14px}
+@media(max-width:910px),(pointer:coarse) {
+ #stick {height:76px;--grip:54px;flex-basis:min(46vw,188px)}
+}
+@media(max-width:365px) {
+ #stick {height:72px;--grip:48px}
+}
+@media(max-height:540px) and (orientation:landscape) {
+ #stick {max-width:calc(31vw - var(--pad) - 8px)}
+}
+/* Keep the release gauge between the stick and the hawk on short displays. */
+@media(max-height:540px) and (orientation:landscape) and (max-width:640px) {
+ #stick {max-width:calc(50vw - var(--pad) - 112px);--grip:50px}
+ #timing,#cue {
+  left:calc(50% - 8px);
+  min-width:0;
+  max-width:min(190px,calc(100vw - 2 * var(--pad) - 324px));
+  font-size:13px;
+  padding-inline:8px;
+  white-space:normal;
+ }
+ #timing {width:190px}
+ #timing small {font-size:13px}
+}
+@media(max-height:540px) and (orientation:landscape) and (max-width:529px) {
+ #stick {max-width:162px}
+ #timing,#cue {left:50%;bottom:calc(var(--bottom) + 94px);max-width:80vw}
+}
