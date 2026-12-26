@@ -5,11 +5,16 @@
 <meta name="theme-color" content="#111c36">
 <meta name="description" content="鷹を飛ばし、空中でワイヤーをつなぎ替えながら黄昏の摩天楼を駆け抜ける3Dゲーム。スマホ・PC対応。">
 <title>FALCON // LINE  鷹線</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 <main id="game" data-screen="title">
 <div id="world"></div><div id="shade"></div>
+<div id="impact" aria-hidden="true"></div>
+<div id="ending" hidden>
+ <div id="stamp" role="status"></div>
+ <button id="skip">スキップ</button>
+</div>
 <section id="home">
   <div id="brand"><i class="wing"><i></i></i> 鷹線 <em></em> WIRE ACTION</div>
   <div id="intro">
@@ -33,6 +38,7 @@
  <div id="feedback" role="status"></div>
  <div id="timing" hidden><small>青い範囲で離す</small><div><i></i><b></b></div></div>
  <div id="cue"></div>
+ <div id="flightData"><span id="speed"></span> <small>km/h</small><span id="alt"></span></div>
  <div class="controls">
   <div class="steering"><button id="left" aria-label="左へ"><i></i></button><button id="right" aria-label="右へ"><i></i></button></div>
   <div class="abilities"><button id="hawk"><i class="wing"><i></i></i><b>鷹</b><span id="energy"><i></i><i></i></span></button><button id="wire"><i></i><b>ワイヤー</b></button></div>
@@ -49,6 +55,6 @@
 <section id="error" hidden>起動できませんでした。WebGL 2 対応のブラウザで開き直してください。<button onclick="location.reload()">再読み込み</button></section>
 </main>
 <script type="module">
-import('./game.js').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
+import('./game.js?v=3').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
 </script>
 </body></html>

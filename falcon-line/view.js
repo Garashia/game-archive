@@ -1,7 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {createCity} from './city.js';
-import {createRunner,createHawk} from './actors.js';
-import {anchors,walls,seals,feathers,FINISH,CHECKS,clamp} from './motion.js';
+import {createCity} from './city.js?v=3';
+import {createRunner,createHawk} from './actors.js?v=3';
+import {anchors,walls,seals,feathers,FINISH,CHECKS,clamp} from './motion.js?v=3';
+
+import {lane,slope,worldX,bend} from './bend.js';
+import {makeCable} from './cable.js?v=3';
+import {createEffects} from './effects.js?v=3';
+import {createEnding} from './ending.js?v=3';
 
 export function createView(el,flight){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.15,620);
@@ -22,7 +27,7 @@ export function createView(el,flight){
  function box(group,mat,x,y,z,w,h,d){return add(group,cube,mat,x,y,z,w,h,d)}
  const objects=[];
  function along(s,x=0,y=0){
-  const g=new T.Group();g.position.set(x,y,-s);scene.add(g);objects.push({g,s});return g
+  const g=new T.Group();g.position.set(lane(s)+x,y,-s);scene.add(g);objects.push({g,s});return g
  }
  const diamond=new T.OctahedronGeometry(1,0);
  const sites=anchors.map(a=>{
@@ -84,8 +89,39 @@ export function createView(el,flight){
   box(g,white,0,-.25,.18,.09,3.95,.09);
   add(g,ring,gold,0,0,0,2.35,2.35,1.1);return {g,feather}
  });
- const tether=add(scene,new T.CylinderGeometry(.046,.032,1,6),ice,0,0,0);
- const up=new T.Vector3(0,1,0),hand=new T.Vector3(),dir=new T.Vector3(),birdGoal=new T.Vector3();
+ const cable=makeCable(scene),fx=createEffects(scene);
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const ending=createEnding(camera,runner,hawk,fx,cable,reduced);
+ const hand=new T.Vector3(),dir=new T.Vector3(),birdGoal=new T.Vector3(),pivot=new T.Vector3();
+ const birdStart=new T.Vector3(),camV=new T.Vector3(),camGoal=new T.Vector3();
+ let bank=0,pitch=-.093,face=0,kick=0,punch=0,birdClock=2,wasOut=false;
+ let rolling=0;
+ function reset(){
+  fx.reset();cable.reset();prevScreen='';bank=kick=punch=rolling=0;
+  pitch=-.093;birdClock=2;wasOut=false;camV.set(0,0,0);
+  for(const {halves} of shutters)for(const half of halves)half.position.x=0
+ }
+ function react(type,data){
+  const f=flight;
+  if(f.end&&f.end.type===type){ending.enter(f.end);return}
+  const side=(type==='near'||type==='edge'||type==='evade'||type==='warn')?data:(f.vx<0?-1:1);
+  pivot.set(f.wx,f.y+1,-f.s);
+  if(type==='wire'||type==='hawk'){
+   cable.launch();kick=.08;
+   if(data.kind==='hawk')hawk.harnessPosition(pivot);else pivot.set(worldX(data),data.y,-data.s)
+  }
+  if(type==='called'||type==='recalled'||type==='busy')hawk.harnessPosition(pivot);
+  if(type==='perfect'||type==='late'||type==='early'){
+   cable.detach();kick=type==='perfect'?.23:type==='late'?.16:.08;
+   if(type==='perfect')punch=5;
+  }
+  if(type==='feather')pivot.set(worldX(data),data.y,-data.s);
+  if(type==='unlock')pivot.set(lane(data),59,-data+.4);
+  if(type==='edge'||type==='near'){kick=.25;rolling=side*.13}
+  if(type==='return')kick=.18;
+  if(type==='warn')pivot.x-=side*.7;
+  fx.burst(type==='low'?'late':type==='busy'?'recalled':type,pivot,side)
+ }
  let focusX=0,focusY=55,prevScreen='',fov=64,lastSection=0;
  let dtCount=0,dtSum=0,pixelCap=1.5;
  function size(){
@@ -104,18 +140,18 @@ export function createView(el,flight){
  streaks.setAttribute('position',new T.BufferAttribute(lines,3));
  const wind=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xffefda,transparent:true,opacity:.3,depthWrite:false}));scene.add(wind);
  let clock=0;
- function draw(dt,screen){
+ function draw(dt,screen,u=0){
   const f=flight;clock+=dt;const t=clock,menu=screen==='title',portrait=camera.aspect<.8;
   if(dt>0&&dt<.25&&!menu&&f.phase==='playing'&&pixelCap>1){
    dtCount++;dtSum+=dt;
    if(dtCount===65){if(dtSum>2.35){pixelCap=1;size()}dtCount=dtSum=0}
   }
-  const snap=prevScreen!==screen||lastSection!==f.section||f.phase==='ready';
+  const snap=prevScreen!==screen||f.phase==='ready'&&lastSection!==f.section;
   prevScreen=screen;lastSection=f.section;
-  runner.root.visible=!menu;hawk.root.visible=true;tether.visible=false;wind.visible=false;
+  runner.root.visible=!menu;hawk.root.visible=true;wind.visible=false;
   if(menu){
    camera.position.set(1.3*Math.sin(t*.121),80+Math.sin(t*.22)*.75,5+9*Math.cos(t*.13));
-   camera.rotation.order='YXZ';camera.rotation.set(-.13,-.02,.012*Math.sin(t*.23));camera.fov=56;
+   camera.rotation.order='YXZ';camera.rotation.set(-.13,-.075,.012*Math.sin(t*.23));camera.fov=56;
    camera.updateProjectionMatrix();camera.updateMatrixWorld();
    v.set(portrait?.012:.447,portrait?.51:.11,.5).unproject(camera);
    v.sub(camera.position);v.multiplyScalar(8/v.dot(camera.getWorldDirection(new T.Vector3())));
@@ -125,53 +161,100 @@ export function createView(el,flight){
    hawk.root.scale.setScalar(Math.min(2.15,camera.aspect*(portrait?1.39:.667)));
    hawk.animate(t*.68,19,false,.12);
   }else{
-   focusX=snap?f.x:T.MathUtils.lerp(focusX,f.x,1-Math.exp(-dt*6.6));
-   focusY=snap?f.y:T.MathUtils.lerp(focusY,f.y,1-Math.exp(-dt*6.3));
-   const depth=portrait?13:9.4;
-   camera.position.set(focusX*.9,focusY+depth*.32+1,-f.s+depth);
-   fov=T.MathUtils.lerp(fov,(portrait?73:63)+Math.max(0,f.v-20)*.46+f.boost*4,1-Math.exp(-7*dt));
-   camera.fov=fov;camera.updateProjectionMatrix();camera.rotation.order='YXZ';
-   camera.rotation.set(-.093+f.vy*.0027,focusX*.012,-f.vx*.004);
-   camera.updateMatrixWorld();
-   runner.root.position.set(f.x,f.y,-f.s);runner.root.rotation.set(.006*f.vy,-.017*f.vx,0);
-   runner.animate(t,f.phase==='ready'?0:f.v,!!f.hook,f.vx/17);
-   if(f.hawk){
-    birdGoal.set(f.hawk.x,f.hawk.y,-f.hawk.s);
-    hawk.root.scale.setScalar(1.12)
-   }else{
-    birdGoal.set(f.x+(portrait?2.15:3.4),f.y+2.75+Math.sin(t*3)*.18,-f.s-2.55);
-    hawk.root.scale.setScalar(.67)
+   if(f.end)ending.draw(f.end,u,t,dt);
+   else {
+    const k=1-Math.exp(-dt*6.4),speed=f.phase==='playing'?f.v:0;
+    focusX=snap?f.x:T.MathUtils.lerp(focusX,f.x,k);
+    focusY=snap?f.y:T.MathUtils.lerp(focusY,f.y,1-Math.exp(-dt*4.3));
+    const depth=portrait?13:9.4,distance=depth+f.boost*1.35;
+    const curveHeading=Math.atan((lane(f.s+25)-lane(f.s-6))/31);
+    const heading=curveHeading-focusX*.011;
+    face=snap?heading:T.MathUtils.lerp(face,heading,1-Math.exp(-dt*9));
+    camGoal.set(lane(f.s)+focusX*.84-distance*Math.sin(face),
+      focusY+depth*.305+1,-f.s+distance*Math.cos(face));
+    // Delayed follow, with a short spring impulse on a taut line or recoil.
+    if(snap)camera.position.copy(camGoal);
+    else {
+     const n=Math.max(1,Math.ceil(dt*90)),h=dt/n;
+     for(let i=0;i<n;i++){
+      camV.addScaledVector(v.subVectors(camGoal,camera.position),h*290);
+      camV.multiplyScalar(Math.exp(-h*30));
+      camera.position.addScaledVector(camV,h)
+     }
+    }
+    const scale=reduced?.18:1;
+    const desiredRoll=clamp(-f.vx*.006-f.bank*.055-bend(f.s)*speed*speed*.007,-.19,.19);
+    bank=T.MathUtils.lerp(bank,desiredRoll,k);
+    pitch=T.MathUtils.lerp(pitch,-.093+clamp(f.vy*.003,-.085,.065),k);
+    fov=snap?(portrait?73:63):T.MathUtils.lerp(fov,(portrait?73:63)+scale*(Math.max(0,f.v-20)*.43+f.boost*7+punch),1-Math.exp(-7*dt));
+    camera.fov=fov;camera.updateProjectionMatrix();camera.rotation.order='YXZ';
+    camera.rotation.set(pitch+scale*kick*.053*Math.sin(t*53),-face+scale*kick*.037*Math.cos(t*42),scale*(bank+rolling));
+    camera.updateMatrixWorld();kick*=Math.exp(-9*dt);punch*=Math.exp(-6*dt);rolling*=Math.exp(-6*dt);
+    runner.root.position.set(f.wx,f.y,-f.s);
+    runner.root.rotation.set(.012*f.vy+.13*f.tension,-Math.atan(slope(f.s))-.023*f.vx,clamp(-f.bank*.33-.013*f.vx+rolling,-.6,.6),'YXZ');
+    const pose={vy:f.vy,tension:f.tension};
+    runner.animate(t,speed,!!f.hook,f.bank,pose);
+    const birdOut=!!f.hawk;
+    if(wasOut!==birdOut){birdStart.copy(hawk.root.position);birdClock=0;wasOut=birdOut}
+    birdClock+=dt;
+    const travel=Math.min(1,birdClock/(birdOut?.39:.6));
+    const wingArc=Math.sin(travel*Math.PI);
+    if(f.hawk)birdGoal.set(worldX(f.hawk),f.hawk.y,-f.hawk.s);
+    else{
+     const lead=3.5+Math.cos(2*t)*.8;
+     birdGoal.set(lane(f.s+lead)+f.x+(portrait?2.1:3.55)+Math.cos(t*1.43)*.88,
+        f.y+3+Math.sin(t*2.8)*.48+Math.sin(t*1.1)*.65,-f.s-lead)
+    }
+    if(snap)hawk.root.position.copy(birdGoal);
+    else if(travel<1){
+     hawk.root.position.lerpVectors(birdStart,birdGoal,travel*(2-travel));
+     hawk.root.position.y+=wingArc*(birdOut?3.6:2.05);
+     hawk.root.position.x+=wingArc*(birdOut?-2.8:3.65)
+    }else hawk.root.position.lerp(birdGoal,1-Math.exp(-dt*(birdOut?30:9)));
+    const birdScale=f.hawk?1.12:.67;
+    hawk.root.scale.setScalar(snap?birdScale:T.MathUtils.lerp(hawk.root.scale.x,birdScale,k));
+    hawk.root.rotation.set(.08+.44*wingArc*(birdOut?1:-1)+.006*f.vy,-face-.011*f.vx+.17*Math.cos(t*1.42),
+      -.012*f.vx+wingArc*.64+.14*Math.sin(t*1.8),'YXZ');
+    hawk.animate(t,Math.max(16,speed),f.hook?.kind==='hawk',f.bank,pose);
+    const a=f.hook;
+    if(a?.kind==='hawk')hawk.harnessPosition(dir);else if(a)dir.set(worldX(a),a.y,-a.s);
+    cable.draw(dt,runner.handPosition(hand),a?dir:null,f.tension,a?.kind==='hawk',f.sweet);
+    wind.visible=!reduced&&(f.boost>.02||f.vy<-16||speed>33);
+    wind.quaternion.copy(camera.quaternion);wind.position.copy(camera.position);
+    wind.translateZ((t*30)%4);wind.material.opacity=Math.min(.4,f.boost*.57+Math.max(0,Math.abs(f.vy)-16)*.018+Math.max(0,speed-33)*.022)
    }
-   if(snap||hawk.root.position.distanceTo(birdGoal)>48)hawk.root.position.copy(birdGoal);
-   else hawk.root.position.lerp(birdGoal,1-Math.exp(-dt*(f.hook?.kind==='hawk'?23:10)));
-   hawk.root.rotation.set(.04,-.02*f.vx,-.025*f.vx,'YXZ');hawk.animate(t,Math.max(16,f.v),f.hook?.kind==='hawk',f.steer);
-   if(f.hook){
-    const a=f.hook;hand.set(f.x+.4,f.y+1.84,-f.s-.25);
-    if(a.kind==='hawk'){dir.copy(hawk.root.position);dir.y-=.31}else dir.set(a.x,a.y,-a.s);
-    dir.sub(hand);tether.visible=true;tether.position.copy(hand).addScaledVector(dir,.5);tether.scale.y=dir.length();
-    tether.quaternion.setFromUnitVectors(up,dir.normalize());tether.material=f.sweet?white:a.kind==='hawk'?gold:ice
-   }
-   wind.visible=f.boost>.02;wind.position.copy(camera.position);wind.position.z+=(t*30)%4;wind.material.opacity=clamp(f.boost*.42,0,.34)
   }
   const target=f.target;
   for(const {s,g} of objects)g.visible=!menu&&s-f.s<198&&s-f.s> -24;
   if(!menu){
    launch.visible=f.s<12;
    for(const {a,halo,core,g} of sites)if(g.visible){core.rotation.y=t*2;halo.visible=a===target&&!f.hook;halo.scale.setScalar(1.9+.21*Math.sin(t*5))}
-   for(let i=0;i<dangers.length;i++)if(walls[i].s<f.s-.3)dangers[i].visible=false;
+   for(let i=0;i<dangers.length;i++){
+    const dist=walls[i].s-f.s;
+    if(dist<-.3)dangers[i].visible=false;
+    const hit=f.end?.type==='wall'&&dist===0;
+    dangers[i].position.z=-walls[i].s+(hit?-.56*Math.sin(u*36)*Math.exp(-u*6):0);
+    dangers[i].rotation.y=hit?.033*Math.sin(u*30)*Math.exp(-u*4):0;
+   }
+   wallTint.opacity=f.end?.type==='wall'?.67-.36*u:.43+.04*Math.sin(5*t);
+   sealTint.opacity=f.end?.type==='locked'?.42+.21*Math.sin(u*12)**2:.4;
    for(const {s,halves,g} of shutters){
     if(s<f.s-.2)g.visible=false;
-    for(let i=0;i<2;i++){const open=f.open.has(s);halves[i].position.x=open?T.MathUtils.lerp(halves[i].position.x,i?24:-24,1-Math.exp(-dt*10)):0}
+    for(let i=0;i<2;i++){
+     const open=f.open.has(s),side=i?1:-1;
+     halves[i].position.x=open?T.MathUtils.lerp(halves[i].position.x,side*24,1-Math.exp(-dt*10)):0;
+     halves[i].rotation.y=f.end?.type==='locked'&&s===f.s?side*.2*Math.sin(u*17)*Math.exp(-u*4):0
+    }
    }
    for(let i=0;i<pickups.length;i++){
     const {g,feather}=pickups[i];if(f.got.has(i)||f.s>feathers[i].s+2)g.visible=false;else if(g.visible){feather.rotation.y=t*3;g.position.y=feathers[i].y+.35*Math.sin(t*2+i)}
    }
   }
-  updateCity(camera,t);renderer.render(scene,camera)
+  fx.update(dt);updateCity(camera,t);renderer.render(scene,camera)
  }
  function project(a){
   if(!a)return null;
-  if(a.kind==='hawk')v.copy(hawk.root.position);else v.set(a.x,a.y,-a.s);
+  if(a.kind==='hawk')v.copy(hawk.root.position);else v.set(worldX(a),a.y,-a.s);
   v.project(camera);
   if(Math.abs(v.z)>1)return null;
   return {x:(v.x+1)*.5*innerWidth,y:(1-v.y)*.5*innerHeight}
@@ -185,5 +268,5 @@ export function createView(el,flight){
   }
   return best
  }
- return {draw,project,pick,canvas}
+ return {draw,project,pick,canvas,react,reset}
 }

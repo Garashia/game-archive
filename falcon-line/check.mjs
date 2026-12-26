@@ -72,3 +72,44 @@ summary('Roof-only comparison',roofs);
 assert.equal(roofs.game.phase,'crash');
 assert.equal(roofs.events.at(-1).type,'locked');
 assert.equal(main.events.filter(e=>e.type==='unlock').length,2);
+
+// The first swing must start slack, load the line on descent, then climb.
+// Unlatching keeps the velocity at the instant of separation.
+const arc=new Flight();
+arc.connect();
+arc.step(STEP,0);
+assert.equal(arc.tension,0);
+let down=false, taut=false, bottom=Infinity;
+for(let i=0;i<240&&arc.angle>1;i++){
+  arc.step(STEP,0);
+  down ||= arc.vy < -3;
+  taut ||= arc.tension > .3;
+  bottom=Math.min(bottom,arc.y);
+}
+assert.ok(down&&taut&&arc.y>bottom+.4&&arc.vy>0&&arc.sweet);
+const velocity=()=>[arc.worldSpeedX,arc.vy,arc.v];
+const before=velocity();
+arc.release();
+assert.deepEqual(velocity(),before);
+assert.equal(arc.tension,0);
+for(let i=0;i<90;i++)arc.step(STEP,0);
+assert.ok(arc.vy<0&&arc.v>0);
+const banked=new Flight();
+banked.connect();
+for(let i=0;i<35;i++)banked.step(STEP,1);
+const lateral=banked.x;
+banked.step(STEP,0);
+assert.ok(banked.vx>0&&banked.x>lateral&&banked.bank>0);
+assert.equal(main.events.filter(e=>e.type==='warn').length,walls.length);
+assert.ok(one.events.findIndex(e=>e.type==='low')>=0);
+for(const [run,reason] of [[one,'fall'],[straight,'wall'],[roofs,'locked'],[main,'finish']]){
+  const {game,events}=run;
+  assert.equal(game.end.type,reason);
+  assert.equal(events.filter(e=>e.type===reason).length,1);
+  assert.equal(events.at(-1).type,reason);
+  assert.ok([game.end.vx,game.end.vy,game.end.v,game.end.x,game.end.y].every(Number.isFinite));
+  const paused=[game.s,game.elapsed,game.score,game.charge,events.length];
+  game.call();game.connect();game.step(STEP,1);
+  assert.deepEqual([game.s,game.elapsed,game.score,game.charge,events.length],paused);
+}
+console.log('Swing, inertia, warnings and four distinct endings passed.');

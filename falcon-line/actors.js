@@ -70,6 +70,24 @@ function sculpt(parent,draw,mat=lit){
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.computeVertexNormals();const m=new T.Mesh(g,mat);parent.add(m);return m;
 }
+const {clamp,lerp,smoothstep}=T.MathUtils;
+function saturate(x){return clamp(x,0,1)}
+// Exponential follow-through prevents the line taking up slack or detaching
+// from snapping a shoulder, wrist, or wing to a new pose in a single frame.
+function follower(){
+  const state={time:-1,pull:0,direction:0,climb:0,dive:0,load:0};
+  return (t,hooked,steer,pose,idle=false)=>{
+    const dt=state.time<0||t<state.time||idle?1:Math.min(.15,t-state.time);
+    state.time=t;
+    const follow=1-Math.exp(-dt*10),vy=pose.vy??0;
+    state.pull=lerp(state.pull,Number(hooked),1-Math.exp(-dt*19));
+    state.load=lerp(state.load,saturate(pose.tension??Number(hooked)),follow);
+    state.direction=lerp(state.direction,clamp(steer,-1,1),follow);
+    state.climb=lerp(state.climb,saturate(vy/15),follow);
+    state.dive=lerp(state.dive,saturate(-vy/20),follow);
+    return state;
+  };
+}
 function pennant(parent,position,length,width,colors){
   const nodes=[];let stem=parent;
   for(let i=0;i<5;i++){
@@ -77,11 +95,13 @@ function pennant(parent,position,length,width,colors){
     stem=joint(stem,...(i?[0,0,l]:position));nodes.push(stem);
     sculpt(stem,({form})=>form('z',colors[i]??colors[0],[[0,0,-.012,width*(1-.48*f),.017],[0,0,l+.01,i===4?.004:width*(.9-.48*f),.013]],4));
   }
-  return(t,speed,phase)=>{
-    const fast=T.MathUtils.clamp(speed/20,0,1);
+  return(t,speed,phase,pitch=0,sweep=0)=>{
+    const fast=saturate(speed/20);
+    // Keep phase continuous across changes in airspeed.
     nodes.forEach((node,i)=>{
-      const a=t*(6+2*fast)+phase-i*1.25;
-      node.rotation.set((i===0?(.83-.8*fast):0)+Math.cos(a)*.20,.17*Math.sin(a*.82),.20*Math.sin(a));
+      const a=t*8+phase-i*1.25,wave=.075+fast*.12;
+      node.rotation.set((i===0?(.83-.8*fast+pitch):0)+Math.cos(a)*wave,
+        (i===0?sweep:0)+.16*Math.sin(a*.82),.18*Math.sin(a));
     });
   };
 }
@@ -159,20 +179,50 @@ export function createHawk(){
     });
     ribbons.push(pennant(body,[.176*s,.21,.203],.82,.046,[0x20cbc7,0x1ba59e,0x20cbc7,ivory,0x26dbd4]));
   }
-  function animate(t,speed=0,hooked=false,steer=0){
-    const phase=5.7*t,energy=hooked?.21:.49*(.55+.45*Math.cos(t*1.36));
-    body.rotation.z=-steer*.39+.035*Math.sin(2*t);body.position.y=.058*Math.sin(phase-.65);
-    head.rotation.y=-steer*.33+.12*Math.sin(t*1.89);head.rotation.x=.08+.08*Math.sin(t*2.25);
-    for(const {s,arm,hand} of wings){
-      arm.rotation.z=s*(.073+energy*Math.sin(phase));arm.rotation.y=-s*(.035+.12*energy*Math.cos(phase));
-      hand.rotation.z=s*(.04+energy*.73*Math.sin(phase-1.39));hand.rotation.y=-s*(.05+.13*Math.cos(phase));
+  const harness=joint(body,0,-.323,.061),follow=follower();
+  function animate(t,speed=0,hooked=false,steer=0,pose={}){
+    const {pull,load,direction,climb,dive}=follow(t,hooked,steer,pose);
+    const {end='',side=1}=pose,u=saturate(pose.u??0);
+    const event=smoothstep(u,0,.16);
+    const phase=5.7*t,glide=.49*(.55+.45*Math.cos(t*1.36));
+    let energy=lerp(glide,.28+.15*load,pull),stroke=phase;
+    let pitch=.1*climb-.13*dive+.12*load,bank=-direction*.35,fold=.16*dive,flare=0;
+    let gaze=-direction*.33+.12*Math.sin(t*1.89),look=.08+.08*Math.sin(t*2.25);
+    if(end==='fall'){
+      // Fold into the dive, flare the primaries to brake beside the runner.
+      const diveIn=event*(1-smoothstep(u,.49,.89));
+      fold+=.83*diveIn;pitch+=-.43*diveIn+.17*event;bank+=side*.39*Math.sin(u*6.28);
+      energy=lerp(energy,.11+.44*smoothstep(u,.52,.81),event);
+      look-=.33*diveIn;gaze+=side*.32*event;
+    }else if(end==='wall'){
+      const turn=Math.sin(Math.PI*u);
+      bank-=side*.77*turn;pitch+=.28*turn;fold+=.3*turn;
+      stroke+=u*4;energy=lerp(energy,.52,event);gaze-=side*.54*event;
+    }else if(end==='locked'){
+      const brake=event*(1-smoothstep(u,.46,.94));
+      pitch+=.46*brake;flare=.46*brake;bank+=.08*Math.sin(28*u)*brake;
+      energy=lerp(energy,.33,event);stroke+=5*u;look-=.3*brake;
+    }else if(end==='finish'){
+      energy=lerp(energy,.065,event);flare=.18*event;bank-=side*.46*Math.sin(Math.PI*u);
+      pitch+=.12*event;gaze+=.36*side*event;
     }
-    ribbons.forEach((r,i)=>r(t,Math.max(14,speed),i*2));
+    body.rotation.set(pitch,0,bank+.035*Math.sin(2*t));
+    body.position.y=.058*Math.sin(stroke-.65);
+    head.rotation.set(look-.55*pitch,gaze,-.6*bank);
+    for(const {s,arm,hand} of wings){
+      const lift=.073+flare+energy*Math.sin(stroke);
+      arm.rotation.z=s*(lift+.06*load);
+      arm.rotation.y=-s*(.035+.12*energy*Math.cos(stroke)+.44*fold);
+      hand.rotation.z=s*(.04+energy*.73*Math.sin(stroke-1.39)-.25*flare);
+      hand.rotation.y=-s*(.05+.13*Math.cos(stroke)+.82*fold);
+    }
+    ribbons.forEach((r,i)=>r(t,Math.max(14,speed),i*2,.11*climb-.24*dive,-bank*.2));
   }
-  animate(0);return {root,animate};
+  animate(0);return {root,animate,harnessPosition:out=>harness.getWorldPosition(out)};
 }
 export function createRunner(){
-  const root=new T.Group(),torso=joint(root,0,.92,0),limbs=[];
+  const root=new T.Group(),torso=joint(root,0,.92,0),limbs=[],cloak=[];
+  let glove;
   const red=0xff4719,cloth=0x1a1d39, copper=0xd77738;
   sculpt(torso,({form,ell,rod})=>{
     form('y',blue,[[0,-.11,0,.184,.124],[0,.12,0,.154,.125],[0,.419,0,.266,.151],[0,.536,0,.239,.125],[0,.58,0,.119,.102]],10);
@@ -188,9 +238,8 @@ export function createRunner(){
       rod(indigo,[0,.934,.056],[.161*s,.652,.138],.019,.026);
       rod(ochre,[0,.595,-.139],[.241*s,.298,-.128],.042,.027);
       ell(copper,.181*s,.031,.024,.067,.087,.084);
-      form('y',cloth,[[.18*s,.063,.203,.144,.072],[.15*s,.345,.116,.164,.119],[.15*s,.514,.009,.172,.164],[.082*s,.584,0,.093,.082]],6);
-      rod(ivory,[.072*s,.08,.261],[.286*s,.08,.239],.013);
-      rod(copper,[.098*s,.43,.202],[.177*s,.19,.214],.036);
+      form('y',cloth,[[.15*s,.345,.116,.164,.119],[.15*s,.514,.009,.172,.164],[.082*s,.584,0,.093,.082]],6);
+      rod(copper,[.098*s,.43,.202],[.126*s,.345,.206],.036);
     }
     form('y',red,[[0,.497,0,.246,.185],[0,.567,.012,.218,.227],[0,.625,0,.204,.199]],10);
     // Copper cable drum mounted above the cloak.
@@ -209,6 +258,13 @@ export function createRunner(){
     const arm=joint(torso,.274*s,.446,0),fore=joint(arm,0,-.289,0);
     const thigh=joint(torso,s*.104,-.035,0),calf=joint(thigh,0,-.397,0);
     limbs.push({s,arm,fore,thigh,calf});
+    if(s===1)glove=joint(fore,.052,-.323,-.012);
+    const hem=joint(torso,.15*s,.345,.116);cloak.push(hem);
+    sculpt(hem,({form,rod})=>{
+      form('y',cloth,[[.03*s,-.282,.087,.144,.072],[0,0,0,.164,.119]],6);
+      rod(ivory,[-.078*s,-.265,.145],[.136*s,-.265,.123],.013);
+      rod(copper,[-.024*s,0,.09],[.027*s,-.155,.098],.036);
+    });
     sculpt(arm,({form,ell})=>{
       form('y',blue,[[0,-.302,0,.074,.069],[0,-.089,0,.094,.095],[0,.02,0,.081,.082]]);
       ell(s>0?copper:indigo,0,-.012,0,.122,.12,.124);
@@ -226,20 +282,85 @@ export function createRunner(){
       ell(ochre,0,-.447,-.044,.083,.027,.154);
     });
   }
-  function animate(t,speed=0,hooked=false,steer=0){
-    const fast=T.MathUtils.clamp(speed/16,0,1),cycle=Math.sin(7*t)*.09*fast;
-    torso.rotation.set(-.18*fast+.17*Number(hooked),-.09*steer,-.22*steer);
-    torso.position.y=.923+.012*Math.sin(t*3);
-    for(const {s,arm,fore,thigh,calf} of limbs){
-      const reach=hooked&&s===1;
-      arm.rotation.z=s*(reach?.36:.17+fast*.84);
-      arm.rotation.x=reach?2.37:-.18-fast*.55+cycle*s;
-      fore.rotation.x=reach?.26:.24+fast*.26;
-      thigh.rotation.x=(s===1?.67:-.21)*fast+cycle*s;
-      thigh.rotation.z=s*(.08+.15*fast);
-      calf.rotation.x=-.08-fast*(s===1?.98:.65)-cycle*s;
+  const follow=follower();
+  function animate(t,speed=0,hooked=false,steer=0,pose={}){
+    const {pull,load,direction,climb,dive}=follow(t,hooked,steer,pose,speed===0);
+    const {end='',side=1}=pose,u=saturate(pose.u??0);
+    const fast=saturate(speed/16),cycle=Math.sin(7*t)*.09*fast;
+    const float=fast*(1-climb-dive)*(1-pull);
+    const event=end?smoothstep(u,0,end==='wall'?.09:.18):0;
+    const recoil=Math.sin(Math.PI*saturate(u*1.72)),balance=Math.sin(8*t);
+    let pitch=-.21*fast+.18*pull+.12*load+.12*climb-.25*dive;
+    let yaw=-.13*direction+.11*pull,roll=-.26*direction+.065*pull;
+    let wind=.35*climb-.67*dive+.04*load,trail=-direction*.44;
+    if(end==='wall'){
+      pitch+=.39*recoil-.24*event;yaw+=side*.62*recoil;roll+=side*.28*event;
+      wind+=.54*recoil;trail-=.57*side*event;
+    }else if(end==='locked'){
+      pitch+=.15*event-.34*recoil;roll+=.075*event*Math.sin(u*27);
+      wind-=.28*event;trail+=.26*side*event;
+    }else if(end==='fall'){
+      pitch+=.28*event;roll+=.22*event*Math.sin(u*11);yaw-=.46*event*side;
+      wind=lerp(wind,-1.22,event);trail+=.14*balance;
+    }else if(end==='finish'){
+      pitch+=.24*event;yaw+=.38*event;roll+=.17*event;
+      wind+=.08*event;trail-=.28*event;
     }
-    scarf(t,speed,0);tie(t,speed,1.87);
+    torso.rotation.set(pitch,yaw,roll);
+    torso.position.y=.923+.012*Math.sin(t*3)-.055*load;
+    for(const {s,arm,fore,thigh,calf} of limbs){
+      const reach=s===1?pull:0;
+      let elbow=lerp(.24+fast*.26+.25*climb,.32-.21*load,reach);
+      let armX=lerp(-.18-fast*.55+cycle*s+.33*dive,2.34+.23*load,reach);
+      let spread=lerp(.17+fast*.77+.35*float+.47*dive+.25*direction*s,.26,reach);
+      let fold=0,knee=(s===1?.62:-.21)*fast+cycle*s+.35*climb-.33*dive+.21*load;
+      let stance=.08+.15*fast+.10*float+.09*direction*s;
+      let shin=-.08-fast*(s===1?.98:.65)-cycle*s-.31*climb+.29*load;
+      if(end==='wall'){
+        // Brace on contact, recoil asymmetrically, then curl in.
+        const brace=smoothstep(u,.06,.44),struck=s===side;
+        armX=lerp(armX,1.47-brace*(struck?1.87:.8),event);
+        spread=lerp(spread,.31+brace*(struck?1.63:.8),event);
+        elbow=lerp(elbow,.18+brace*.79,event);
+        knee=lerp(knee,1.34+(struck?.55:-.39)*recoil,event);
+        stance=lerp(stance,.23+.36*recoil,event);
+        shin=lerp(shin,-1.7+.59*recoil,event);
+      }else if(end==='locked'){
+        // Cross both forearms over the visor as the barrier pushes back.
+        armX=lerp(armX,1.7+.24*s+.12*recoil,event);
+        spread=lerp(spread,.12+.41*recoil,event);
+        fold=lerp(0,-s*1.03,event);
+        elbow=lerp(elbow,1.36-.21*s,event);
+        knee=lerp(knee,.71+.46*s-.39*recoil,event);
+        stance=lerp(stance,.27+.28*recoil,event);
+        shin=lerp(shin,-1.01-.27*s,event);
+      }else if(end==='fall'){
+        // One hand reaches up toward the hawk, the other windmills.
+        const wave=Math.sin(u*14+s*1.3),reaching=s===side;
+        armX=lerp(armX,reaching?2.68+.26*wave:wave*.91,event);
+        spread=lerp(spread,reaching?.51-.24*wave:1.53+.53*Math.cos(14*u),event);
+        elbow=lerp(elbow,reaching?.19:.78+.49*wave,event);
+        knee=lerp(knee,.48+.88*wave,event);
+        stance=lerp(stance,.48+.25*Math.cos(u*13+s),event);
+        shin=lerp(shin,-.91-.64*Math.cos(14*u+s),event);
+      }else if(end==='finish'){
+        const pump=Math.sin(Math.PI*smoothstep(u,.06,.5));
+        armX=lerp(armX,s===1?2.74+.26*pump:-.44,event);
+        spread=lerp(spread,s===1?.31:1.45+.22*pump,event);
+        elbow=lerp(elbow,s===1?.46-.37*pump:.27,event);
+        knee=lerp(knee,s===1?1.23+.21*pump:-.29,event);
+        stance=lerp(stance,.24,event);shin=lerp(shin,s===1?-1.43:-.6,event);
+      }
+      arm.rotation.set(armX,0,s*spread);
+      fore.rotation.set(elbow,0,fold);
+      thigh.rotation.set(knee,0,s*stance);
+      calf.rotation.x=shin;
+    }
+    cloak.forEach((hem,i)=>{
+      hem.rotation.x=-.28*fast+.23*wind+.092*fast*Math.sin(t*9+i*1.8);
+      hem.rotation.z=(i?1:-1)*(.08*fast+.05*Math.sin(6*t))+.1*direction;
+    });
+    scarf(t,speed,0,wind,trail);tie(t,speed,1.87,wind*.8,trail*.64);
   }
-  animate(0);return {root,animate};
+  animate(0);return {root,animate,handPosition:out=>glove.getWorldPosition(out)};
 }

@@ -69,3 +69,32 @@ h1{letter-spacing:-.047em;line-height:.854;-webkit-text-stroke:.009em}
 [data-screen=title] #diag{bottom:auto;top:calc(var(--top) + 60px)}
 @media(max-height:540px) and (orientation:landscape){#diag{top:calc(var(--top) + 70px);bottom:auto;font-size:12px;line-height:1.35;padding:3px 6px} [data-screen=title] #diag{top:var(--top);left:48vw}}
 @media(max-width:380px){.actions button{font-size:14px}.actions{gap:6px}}
+#flightData{position:absolute;top:calc(var(--top) + 86px);left:var(--pad);background:#101531b0;border-radius:3px;padding:5px 12px;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:5px;font-size:14px}
+#speed{font-weight:900;font-style:italic;font-size:19px}#alt{margin-left:9px;font-weight:700}#alt.low{color:#ffb286}
+#impact{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 52%,transparent 38%,var(--tint,#ff6538) 113%)}
+#ending{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;background:linear-gradient(0deg,#060e2659,transparent 30%)}
+#game[data-ending=fall]{--cue-color:#90ddff}
+#game[data-ending=wall]{--cue-color:#ff7450}
+#game[data-ending=locked]{--cue-color:#ffce6a}
+#game[data-ending=finish]{--cue-color:#70ffe7}
+#stamp{position:absolute;left:50%;bottom:17%;font-weight:1000;font-style:italic;font-size:clamp(23px,4.6vw,60px);line-height:1.6;letter-spacing:.12em;white-space:nowrap;color:#fffcf1;text-shadow:0 2px 6px #000c,0 0 22px #0008;transform:translateX(-50%);border-bottom:3px solid var(--cue-color);animation:stamp .39s .1s cubic-bezier(.21,.83,.38,1.21) both}
+#skip{position:absolute;right:var(--pad);bottom:var(--bottom);pointer-events:auto;font-size:14px;min-height:44px;background:#0c1838c9;color:#fff;border-radius:25px;padding:0 20px;animation:arrive .38s .22s both}
+#game[data-ending] .sheet{border-color:var(--cue-color);animation:arrive .23s ease-out both}
+#game[data-ending] .overline{color:var(--cue-color)}
+#game[data-ending] #panel{background:#070e2466;backdrop-filter:blur(2px)}
+#game[data-ending=fall] .sheet{animation:drop .32s ease-out both}
+#game[data-ending=locked] .sheet{animation:repel .35s ease-out both}
+#game[data-ending=wall] .sheet{animation:slam .28s ease-out both}
+#body .retryNote{font-size:14px;color:#afbfdb;margin:.9rem 0 0}
+#game[data-ending] #diag{display:none}
+@keyframes stamp{from{transform:translate(-50%,15px) scale(1.42);opacity:0}}
+@keyframes arrive{from{transform:translateY(18px);opacity:0}}
+@keyframes drop{from{transform:translateY(-32px);opacity:0}}
+@keyframes repel{from{transform:scale(.82);opacity:0}65%{transform:scale(1.035)}}
+@keyframes slam{from{transform:translateX(-6%) rotate(-2deg);opacity:0}65%{transform:translateX(1.5%)}}
+@media(max-width:910px),(pointer:coarse){#flightData{top:calc(var(--top) + 65px);font-size:12px;padding:3px 7px}#speed{font-size:15px}#alt{margin-left:2px}}
+@media(max-width:570px) and (orientation:portrait){#warn{top:calc(var(--top) + 101px)}#feedback{top:25%}}
+@media(max-height:540px) and (orientation:landscape){#flightData{top:calc(var(--top) + 64px)}#diag{top:calc(var(--top) + 95px)}#stamp{bottom:8%}}
+@media(prefers-reduced-motion:reduce){#game *{animation:none!important;transition:none!important}}
+
+#game[data-ending] #body p{text-wrap:balance}

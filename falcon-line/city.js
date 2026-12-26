@@ -1,6 +1,7 @@
 // The buildings, signs, horizon and cloud banks are drawn at startup.
 // All architecture in a city block shares one instanced draw call.
 import * as T from './vendor/three.module.js';
+import {lane} from './bend.js';
 
 function paint(w,h,draw){
   const c=document.createElement('canvas');
@@ -195,16 +196,25 @@ export function createCity(scene){
   const blocks=[];
   for(let chunk=-1;chunk<=10;chunk++){
     const start=-144*chunk, batch=[];
+    let offset=0;
     function box(x,y,z,w,h,d,mode=1,style=0,tint=rand(),rotation=0){
-      tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.z=rotation;tmp.updateMatrix();
+      tmp.position.set(x+offset,y,z);tmp.scale.set(w,h,d);tmp.rotation.z=rotation;tmp.updateMatrix();
       batch.push([tmp.matrix.clone(),new T.Color().setRGB(mode,style,tint)]);
     }
     // The avenue and parallel tracks are more than forty metres below play.
     box(0,-1,start-72,320,2,144,1,0,.03);
     for(const side of [-1,1]){
-      for(const line of [2,11,17])box(side*line,.09,start-72,.15,.1,144,2,line===17?0:2);
+      for(let j=0;j<18;j++){
+        const z=start-j*8,a=lane(-z),b=lane(8-z);
+        for(const line of [2,11,17]){
+          tmp.position.set(side*line+(a+b)/2,.09,z-4);tmp.rotation.set(0,-Math.atan2(b-a,8),0);
+          tmp.scale.set(.15,.1,Math.hypot(8,b-a)+.09);tmp.updateMatrix();
+          batch.push([tmp.matrix.clone(),new T.Color().setRGB(2,line===17?0:2,rand())]);
+        }
+      }
+      tmp.rotation.set(0,0,0);
       for(let j=0;j<9;j++){
-        const z=start-j*16;
+        const z=start-j*16;offset=lane(-z);
         box(side*6,.05,z,.12,.12,6,2,2);
         const x=side*(3+rand()*7);
         box(x,.41,z,1.64,.84,3.6);
@@ -214,8 +224,9 @@ export function createCity(scene){
         const count=[5,4,3,3][layer],stride=144/count;
         for(let i=0;i<count;i++){
           const w=13+rand()*10+layer*4, d=stride*(.60+.34*rand());
-          const near=21.35+layer*30+rand()*7;
+          const near=23.5+layer*30+rand()*7;
           const x=side*(near+w/2), z=start-stride*(i+.5), front=z+d/2;
+          offset=lane(-z);
           let h=27+rand()*38+layer*9;
           if(rand()<.22)h+=15+rand()*23;
           if(chunk===0&&side>0&&layer===0&&i>=2)h=36+rand()*17;
