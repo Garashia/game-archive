@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1451" />
+    <meta
+      name="description"
+      content="落雷、台風、地震が迫る夜。3手先の災害を味方につけ、2×2に4色の窓を集めて引っ越しの連鎖を狙う3Dパズル。"
+    />
+    <title>ヨルマド荘｜夜の引っ越しパズル</title>
+    <link rel="icon" href="./assets/window.svg" />
+    <link rel="preload" href="./assets/pixel.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="sky" aria-hidden="true"></div>
+    <div id="stars" aria-hidden="true"></div>
+    <main id="scene" aria-label="ヨルマド荘">
+      <header>
+        <h1 aria-label="ヨルマド荘">
+          <span id="logo" aria-hidden="true"></span><span class="romaji" aria-hidden="true">YORUMADOSO</span>
+        </h1>
+        <nav aria-label="ゲーム設定">
+          <button
+            id="sound"
+            class="utility"
+            aria-label="音をオンにする"
+            title="音をオンにする"
+            aria-pressed="false"
+          >
+            <span data-icon="mute"></span>
+          </button>
+          <button id="help" class="utility" aria-label="遊び方" title="遊び方">
+            <span data-icon="help"></span>
+          </button>
+          <button id="pause" class="utility" aria-label="一時停止" title="一時停止（P）">
+            <span data-icon="pause"></span>
+          </button>
+        </nav>
+      </header>
+      <section id="stats" class="panel" aria-label="成績">
+        <div class="stat score">
+          <h2><span data-icon="star"></span>SCORE</h2>
+          <output id="score">000000</output>
+        </div>
+        <div class="stat best">
+          <h2><span data-icon="crown"></span>BEST</h2>
+          <output id="best">000000</output>
+        </div>
+        <div class="stat level">
+          <h2><span data-icon="moon"></span>LEVEL <output id="level">01</output></h2>
+          <div class="meter"><div id="meter"></div></div>
+          <div class="threshold">
+            <span>引っ越し</span><span><b id="count">0</b> / 24 室</span>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="nextPanel" aria-label="次の部屋">
+        <h2><span data-icon="tiles"></span>NEXT</h2>
+        <canvas id="next" width="384" height="256"></canvas>
+      </section>
+      <aside id="rule">
+        <div class="ruleText">
+          <span class="example" data-icon="four"></span>
+          <p><strong>2×2</strong> に <b>4色</b> で<br />お引っ越し！</p>
+        </div>
+        <div id="weatherPanel" class="panel" data-kind="bolt">
+          <button id="forecast" aria-label="災害予報を詳しく見る" title="予報と発生後の盤面を見る（F）">
+            <span id="weatherIcon"></span>
+            <span class="forecastText" aria-live="polite"
+              ><span class="forecastLine"
+                ><strong id="eventName">落雷</strong><span id="countdown">あと3手</span></span
+              >
+              <span id="prediction"></span
+            ></span>
+          </button>
+          <button id="route" title="災害の進路を変更（V）">
+            <span class="switchIcon" data-icon="cycle"></span><span id="routeLabel">避雷針を移動</span>
+          </button>
+        </div>
+        <button id="inspect" aria-label="部屋をのぞく" title="部屋をのぞく">
+          <span data-icon="search"></span><span class="inspectLabel">部屋をのぞく</span>
+        </button>
+      </aside>
+      <section id="tower" aria-label="7列11階のアパート">
+        <canvas id="architecture" width="376" height="606" aria-hidden="true"></canvas>
+        <div id="field">
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <canvas id="board" aria-label="部屋を並べる盤面"></canvas>
+          <canvas id="particles" aria-hidden="true"></canvas>
+          <div id="introRule">2×2に4色でお引っ越し！</div>
+          <button id="start"><span data-icon="play"></span><span>スタート</span></button>
+          <button id="mode" title="災害あり／なしを切り替える" aria-pressed="true">
+            <span id="modeIcon"></span><span id="modeLabel">災害あり</span><span class="toggleTrack"></span>
+          </button>
+          <div id="points" role="status"></div>
+        </div>
+      </section>
+      <div id="controls" role="group" aria-label="操作">
+        <button data-action="left" title="左へ（←）"><span data-icon="left"></span>左</button>
+        <button data-action="right" title="右へ（→）"><span data-icon="right"></span>右</button>
+        <button data-action="rotate" title="回転（↑ / X）"><span data-icon="rotate"></span>回転</button>
+        <button data-action="cycle" title="色替え（C）"><span data-icon="cycle"></span>色替え</button>
+        <button data-action="drop" title="一気に落下（スペース）"><span data-icon="drop"></span>落下</button>
+      </div>
+    </main>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div id="inner">
+        <button id="close" aria-label="閉じる" title="閉じる"><span data-icon="cross"></span></button>
+        <h2 id="modalTitle"></h2>
+        <div id="guide" hidden>
+          <div class="lesson">
+            <span data-icon="four"></span>
+            <p><strong>2×2に4色</strong>がそろうと満室！<br />4部屋がまとめて引っ越します。</p>
+          </div>
+          <p>
+            上下左右につながる同じ色の部屋も、一緒に引っ越します。残った部屋が落ちてまた満室になると連鎖。1室100点が2倍、3倍と増えます。
+          </p>
+          <p>
+            着地すると、下が空いた部屋はバラバラに落ちます。24室ごとにレベルが上がり、次の部屋が屋上に置けなくなったら終了です。
+          </p>
+          <h3>災害は3手前に予報</h3>
+          <p>
+            予報をタップすると時間が止まり、発生前と発生後の盤面を比べられます。残り1手なら、今の位置で落とした結果も反映します。
+          </p>
+          <div id="disasterRules"></div>
+          <p>
+            予報中は何度でも進路を変えられます。災害の直後に満室ができると、得点は2倍以上。静かに遊びたいときは開始前の「災害あり」を押してください。
+          </p>
+          <h3>操作方法</h3>
+          <dl>
+            <dt>移動</dt>
+            <dd>横にスライド <kbd>←</kbd><kbd>→</kbd></dd>
+            <dt>回転</dt>
+            <dd>盤面をタップ <kbd>↑</kbd></dd>
+            <dt>色を順送り</dt>
+            <dd>「色替え」を押す <kbd>C</kbd></dd>
+            <dt>一気に落下</dt>
+            <dd>下にスワイプ <kbd>Space</kbd></dd>
+            <dt>予報の詳細</dt>
+            <dd>災害名をタップ <kbd>F</kbd></dd>
+            <dt>進路変更</dt>
+            <dd>予報の変更ボタン <kbd>V</kbd></dd>
+          </dl>
+          <p class="small">
+            画面のボタンでも遊べます。最初の手は、そのまま「落下」で5室が引っ越します。窓を長押しすると部屋を見学できます。
+          </p>
+        </div>
+        <div id="report" hidden>
+          <div class="reportHeader">
+            <span id="reportIcon"></span><strong id="reportName"></strong><span id="reportWhen"></span>
+          </div>
+          <p id="reportRule"></p>
+          <div id="diagram">
+            <figure>
+              <canvas id="before" width="196" height="308"></canvas>
+              <figcaption id="beforeText"></figcaption>
+            </figure>
+            <span class="diagramSep">▸</span>
+            <figure>
+              <canvas id="after" width="196" height="308"></canvas>
+              <figcaption>発生・連鎖後</figcaption>
+            </figure>
+          </div>
+          <p id="reportScore"></p>
+          <button id="reportRoute">
+            <span class="switchIcon" data-icon="cycle"></span><span id="reportAction"></span>
+          </button>
+          <p id="reportNote" class="small"></p>
+        </div>
+        <div id="pauseInfo" hidden>
+          <div class="pauseMoon" data-icon="moon"></div>
+          <p>住人たちは、ひと休み中。</p>
+        </div>
+        <div id="result" hidden>
+          <p>次の部屋を置く場所がなくなりました。</p>
+          <div class="finalScore"></div>
+          <p id="total"></p>
+          <p class="small" id="stormTotal"></p>
+        </div>
+        <div id="tour" hidden>
+          <canvas id="room" width="576" height="576" aria-label="部屋の立体表示"></canvas>
+          <div id="pickRooms"></div>
+          <p>指やマウスを動かして、窓の奥をのぞいてみよう。</p>
+        </div>
+        <div id="confirm" hidden><p>現在のプレイを終了して、最初から始めますか？</p></div>
+        <div class="modalButtons">
+          <button id="continue" class="gold"></button><button id="restart">やり直す</button>
+        </div>
+      </div>
+    </dialog>
+    <noscript>このゲームを遊ぶにはJavaScriptを有効にしてください。</noscript>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
