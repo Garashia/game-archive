@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111c36">
+<meta name="description" content="鷹を飛ばし、空中でワイヤーをつなぎ替えながら黄昏の摩天楼を駆け抜ける3Dゲーム。スマホ・PC対応。">
+<title>FALCON // LINE  鷹線</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="game" data-screen="title">
+<div id="world"></div><div id="shade"></div>
+<section id="home">
+  <div id="brand"><i class="wing"><i></i></i> 鷹線 <em></em> WIRE ACTION</div>
+  <div id="intro">
+    <h1 aria-label="FALCON LINE">FALCON<br><span class="slashes">//</span>LINE</h1>
+    <p>鷹と駆けろ、夕暮れの摩天楼を。</p>
+    <button id="start" class="primary" disabled>読み込み中…</button>
+    <button id="help">遊び方</button>
+    <div id="record"></div>
+  </div>
+</section>
+<button id="audio" class="icon" aria-label="効果音をオン" aria-pressed="false"><span class="speaker"></span></button>
+<section id="hud" hidden>
+ <div class="meters">
+  <div><small id="sector">夕映え埠頭</small><b id="distance">0</b><span> / 1000 m</span></div>
+  <div class="points"><small id="timer">0.00 s</small><b id="score">0</b><span> pt</span></div>
+ </div>
+ <div id="line"><div id="progress"></div><i></i><i></i></div>
+ <button class="icon" id="pause" aria-label="一時停止"><span></span></button>
+ <div id="target"><i></i><b></b></div>
+ <div id="warn" hidden></div>
+ <div id="feedback" role="status"></div>
+ <div id="timing" hidden><small>青い範囲で離す</small><div><i></i><b></b></div></div>
+ <div id="cue"></div>
+ <div class="controls">
+  <div class="steering"><button id="left" aria-label="左へ"><i></i></button><button id="right" aria-label="右へ"><i></i></button></div>
+  <div class="abilities"><button id="hawk"><i class="wing"><i></i></i><b>鷹</b><span id="energy"><i></i><i></i></span></button><button id="wire"><i></i><b>ワイヤー</b></button></div>
+ </div>
+ <div class="keys">A / D　左右移動　　 Q　鷹を飛ばす　　 Space 長押し　接続 ・ 離して滑空</div>
+</section>
+<section id="panel" hidden>
+ <div class="sheet">
+  <div class="overline" id="kicker"></div><h2 id="heading"></h2>
+  <div id="body"></div>
+  <div class="actions"><button id="ok" class="primary"></button><button id="secondary"></button><button id="back">タイトルへ</button></div>
+ </div>
+</section>
+<section id="error" hidden>起動できませんでした。WebGL 2 対応のブラウザで開き直してください。<button onclick="location.reload()">再読み込み</button></section>
+</main>
+<script type="module">
+import('./game.js').catch(error=>{document.querySelector('#error').hidden=false;console.error(error)});
+</script>
+</body></html>
