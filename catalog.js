@@ -75,6 +75,24 @@ window.GAMES = [
     "extra": false
   },
   {
+    "id": "akane-character-3d",
+    "title": "あかね 3D",
+    "sub": "AKANE 3D",
+    "group": "experiment",
+    "genre": "3Dキャラクター・着せ替え",
+    "lead": "赤いショートボブのあかねと、季節の景色を歩こう。",
+    "description": "Pythonで生成したBlenderの3Dキャラクターをブラウザで操作。春の草原から夜桜の神社、オーロラの雪原まで5つのマップを散策し、13種類の服や色、表情、しぐさ、セリフを楽しめる。WebGL対応環境で3D表示。掲載画像は公開ギャラリーから撮影。",
+    "groupLabel": "実験・アート",
+    "browser": true,
+    "repo": "https://github.com/Garashia/akane-character-3d",
+    "url": "https://garashia.github.io/akane-character-3d/",
+    "image": true,
+    "extra": true,
+    "imageCaption": "公開ギャラリーの3Dキャラクター",
+    "extraCaption": "公開ギャラリーの着せ替え一覧",
+    "credit": "個人制作（Blender / Python）"
+  },
+  {
     "id": "kowloon-echo",
     "title": "九龍残響",
     "sub": "KOWLOON ECHO",
