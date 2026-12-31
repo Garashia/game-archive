@@ -1,5 +1,22 @@
 window.GAMES = [
   {
+    "id": "black-rain-drive",
+    "title": "BLACK RAIN",
+    "sub": "山間部",
+    "group": "explore",
+    "genre": "一人称3Dホラードライブ",
+    "lead": "黒い雨が降りしきる夜の山道を、車内からの視点で走ろう。",
+    "description": "雨に沈む山間部を走る一人称のホラードライブシミュレーション。濡れた路面の反射や窓ごとに流れる水滴が視界を変え、ライト・ワイパー・視点を操作できる。車両の加減速や操舵、路面のグリップを計算し、PCとタッチ操作に対応。WebGL2対応環境向け。",
+    "groupLabel": "散策・ドライブ",
+    "browser": true,
+    "repo": "https://github.com/Garashia/black-rain-drive",
+    "url": "https://garashia.github.io/black-rain-drive/",
+    "image": false,
+    "extra": false,
+    "imageCaption": "確認環境ではWebGL2を利用できず、プレイ画面の画像は未収録",
+    "credit": "個人制作（Three.js）"
+  },
+  {
     "id": "jurassic-fishing-pond",
     "title": "ジュラ紀の釣り堀",
     "sub": "JURASSIC FISHING POND",
